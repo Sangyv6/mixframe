@@ -103,11 +103,12 @@ jobs:
           p = pathlib.Path('src-tauri/gen/android/app/build.gradle.kts')
           s = p.read_text()
           if 'keystore.properties' not in s:
+              s = 'import java.io.FileInputStream\nimport java.util.Properties\n' + s
               s = s.replace('android {', '''android {
               signingConfigs {
                   create("release") {
-                      val props = java.util.Properties().apply {
-                          load(java.io.FileInputStream(rootProject.file("keystore.properties")))
+                      val props = Properties().apply {
+                          load(FileInputStream(rootProject.file("keystore.properties")))
                       }
                       storeFile = rootProject.file(props.getProperty("storeFile"))
                       storePassword = props.getProperty("storePassword")
