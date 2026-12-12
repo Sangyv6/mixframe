@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MixFrame · 影搭</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header>
+  <div class="brand">MixFrame <span>影搭</span></div>
+  <nav id="tabs">
+    <button data-tab="create" class="active">创作</button>
+    <button data-tab="history">历史</button>
+    <button data-tab="ledger">账本</button>
+    <button data-tab="settings">设置</button>
+  </nav>
+</header>
+
+<main>
+  <!-- 创作 -->
+  <section id="tab-create" class="tab active">
+    <div id="demo-banner" class="banner hidden">演示模式：生成的是占位内容。到「设置」填入自己的 API Key 后即可真实生成。</div>
+
+    <label class="field-label">大概内容</label>
+    <textarea id="idea" rows="3" placeholder="比如：雨夜空山古寺，一盏灯亮着，镜头慢慢推近"></textarea>
+
+    <div class="row">
+      <div class="seg" id="tier-seg">
+        <button data-v="brief">简略</button>
+        <button data-v="standard" class="active">标准</button>
+        <button data-v="detailed">详细</button>
+      </div>
+      <div class="seg" id="aspect-seg">
+        <button data-v="16:9" class="active">16:9</button>
+        <button data-v="9:16">9:16</button>
+        <button data-v="1:1">1:1</button>
+      </div>
+    </div>
+
+    <div class="ref-row">
+      <button id="ref-btn" class="ghost" disabled>＋ 参考图（后期适配，暂未开放）</button>
+      <span class="hint">参考图只借鉴色调/风格，不会原样搬进视频</span>
+    </div>
+
+    <button id="write-prompt" class="primary big">写提示词</button>
+    <div class="estimate" id="prompt-estimate"></div>
+
+    <div id="prompt-area" class="hidden">
+      <label class="field-label">提示词（可直接改）</label>
+      <textarea id="prompt" rows="10"></textarea>
+      <div class="row">
+        <input id="revise-input" type="text" placeholder="修改意见，比如：更清冷一点，运镜再慢些">
+        <button id="revise-btn">润色</button>
+      </div>
+      <div id="versions" class="versions"></div>
+    </div>
+
+    <div id="preview-area" class="hidden">
+      <label class="field-label">预览图（可选，先看风格色调）</label>
+      <div class="row">
+        <div class="seg" id="preview-count">
+          <button data-v="1" class="active">1 张</button>
+          <button data-v="2">2</button>
+          <button data-v="3">3</button>
+          <button data-v="4">4</button>
+          <button data-v="5">5</button>
+        </div>
+        <button id="gen-preview">生成预览图</button>
+      </div>
+      <div class="estimate" id="preview-estimate"></div>
+      <div id="preview-grid" class="grid"></div>
+    </div>
+
+    <div id="video-area" class="hidden">
+      <label class="field-label">生成视频</label>
+      <div class="row">
+        <label>时长 <select id="duration"></select></label>
+        <button id="gen-video" class="primary">生成视频</button>
+        <button id="cancel-video" class="hidden">取消</button>
+      </div>
+      <div class="estimate" id="video-estimate"></div>
+      <div id="video-progress" class="progress hidden"><div></div><span></span></div>
+      <div id="video-result"></div>
+    </div>
+  </section>
+
+  <!-- 历史 -->
+  <section id="tab-history" class="tab">
+    <div id="history-list"></div>
+    <p class="hint" id="history-empty">还没有记录。生成提示词后会自动保存到这里。</p>
+  </section>
+
+  <!-- 账本 -->
+  <section id="tab-ledger" class="tab">
+    <div class="card">
+      <div>本月预估花费：<b id="month-spent">¥0</b></div>
+      <div class="hint">费用为本地预估，以各平台账单为准；免费额度、资源包、折扣软件看不到。</div>
+      <label>每月预算提醒（元，0 为不设）<input id="budget" type="number" min="0" step="1"></label>
+    </div>
+    <div id="ledger-list"></div>
+  </section>
+
+  <!-- 设置 -->
+  <section id="tab-settings" class="tab">
+    <div class="card">
+      <h3>一键套装</h3>
+      <p class="hint">选一家全能平台，一把 Key 填满三个模块；之后仍可逐个模块改成混搭。</p>
+      <div class="row" id="bundle-row"></div>
+    </div>
+    <div id="module-settings"></div>
+
+    <div class="card">
+      <h3>导入 / 导出</h3>
+      <p class="hint">导出含配置、历史、账本，默认不含 API Key。含 Key 导出必须设密码并加密。</p>
+      <div class="row">
+        <button id="export-btn">导出</button>
+        <label class="check"><input type="checkbox" id="export-keys"> 含 API Key（加密）</label>
+        <input id="export-pwd" type="password" placeholder="导出密码" class="hidden">
+      </div>
+      <div class="row">
+        <label class="file-btn">导入<input type="file" id="import-file" accept=".json" hidden></label>
+        <input id="import-pwd" type="password" placeholder="导入密码（含 Key 时填）">
+      </div>
+      <p class="hint">局域网直传：第二步做，敬请期待（当前请用导入/导出在双端间搬数据）。</p>
+    </div>
+
+    <div class="card">
+      <h3>关于</h3>
+      <p class="hint" id="key-storage-note"></p>
+      <div class="row">
+        <button id="check-update">检查更新</button>
+        <span class="hint" id="update-note"></span>
+      </div>
+      <p class="hint">MixFrame·影搭 v0.1.0 · 开源项目，API Key 只发给你所选的平台。</p>
+    </div>
+  </section>
+</main>
+
+<div id="viewer" class="hidden"><div id="viewer-inner"></div><button id="viewer-close">✕</button></div>
+<div id="toast" class="hidden"></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+{"$schema":"../gen/schemas/desktop-schema.json","description":"MixFrame 默认权限：最小化，只开核心命令与打开链接","identifier":"default","permissions":["core:default","opener:default"],"windows":["main"]}

@@ -1,0 +1,29 @@
+[package]
+name = "mixframe"
+version = "0.1.0"
+description = "MixFrame·影搭 — BYOK AI 视频生成"
+edition = "2021"
+
+[lib]
+name = "mixframe_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+aes-gcm = "0.10"
+rand = "0.8"
+base64 = "0.22"
+
+# 桌面：自动更新 + 系统钥匙串托管加密密钥
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+keyring = "3"

@@ -1,0 +1,1 @@
+{"description":"MixFrame·影搭 — BYOK AI 视频生成，提示词/预览图/视频三模块混搭","devDependencies":{"@tauri-apps/cli":"^2"},"name":"mixframe","private":true,"scripts":{"serve":"python3 -m http.server 8321 --directory src","tauri":"tauri","test":"node --test 'tests/**/*.test.mjs'"},"type":"module","version":"0.1.0"}

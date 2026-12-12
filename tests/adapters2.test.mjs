@@ -1,0 +1,116 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { volcengineAdapter } from '../src/js/adapters/volcengine.js';
+import { bailianAdapter } from '../src/js/adapters/bailian.js';
+import { minimaxAdapter } from '../src/js/adapters/minimax.js';
+import { klingAdapter } from '../src/js/adapters/kling.js';
+import { ADAPTERS, adaptersForModule, BUNDLES } from '../src/js/adapters/registry.js';
+
+function mockHttp(responses) {
+  const calls = [];
+  const queue = [...responses];
+  const http = async (req) => {
+    calls.push(req);
+    const r = queue.shift() || { status: 200, json: {} };
+    return { text: JSON.stringify(r.json ?? {}), ...r };
+  };
+  http.calls = calls;
+  return http;
+}
+
+test('注册表：模块覆盖正确，可灵无文本，兼容仅文本', () => {
+  assert.ok(!adaptersForModule('text').some(a => a.id === 'kling'));
+  assert.ok(adaptersForModule('text').some(a => a.id === 'openai-compat'));
+  assert.ok(!adaptersForModule('video').some(a => a.id === 'openai-compat'));
+  for (const b of BUNDLES) assert.equal(ADAPTERS[b.provider].modules.length, 3);
+  for (const a of Object.values(ADAPTERS)) {
+    if (a.id !== 'demo') assert.equal(a.verified, false, `${a.id} 应标未实测`);
+  }
+});
+
+test('火山：视频创建+轮询', async () => {
+  const http = mockHttp([
+    { status: 200, json: { id: 'task-1' } },
+    { status: 200, json: { status: 'running' } },
+    { status: 200, json: { status: 'succeeded', content: { video_url: 'https://x/v.mp4' } } },
+  ]);
+  const cfg = { apiKey: 'k', model: 'doubao-seedance-2-0-fast-260128' };
+  const task = await volcengineAdapter.createVideo(cfg, { prompt: 'p', aspect: '9:16', duration: 10 }, http);
+  assert.equal(http.calls[0].body.ratio, '9:16');
+  assert.equal(http.calls[0].body.duration, 10);
+  assert.equal((await volcengineAdapter.pollVideo(cfg, task, http)).status, 'running');
+  const done = await volcengineAdapter.pollVideo(cfg, task, http);
+  assert.equal(done.videoUrl, 'https://x/v.mp4');
+});
+
+test('火山：图片多张多次请求，审核错误中文', async () => {
+  const http = mockHttp([
+    { status: 200, json: { data: [{ url: 'https://x/1.png' }] } },
+    { status: 200, json: { data: [{ url: 'https://x/2.png' }] } },
+  ]);
+  const { images } = await volcengineAdapter.generateImages(
+    { apiKey: 'k', model: 'm' }, { prompt: 'p', count: 2, aspect: '16:9' }, http);
+  assert.equal(images.length, 2);
+  const bad = mockHttp([{ status: 400, json: { error: { code: 'SensitiveContentDetected.SevereViolation', message: 'x' } } }]);
+  await assert.rejects(
+    volcengineAdapter.generateText({ apiKey: 'k', model: 'm' }, [], bad), /审核拦截/);
+});
+
+test('百炼：视频异步头与 output 解析', async () => {
+  const http = mockHttp([
+    { status: 200, json: { output: { task_id: 't1', task_status: 'PENDING' } } },
+    { status: 200, json: { output: { task_status: 'SUCCEEDED', video_url: 'https://x/v.mp4' } } },
+  ]);
+  const cfg = { apiKey: 'sk-x', model: 'wan3.0-video' };
+  const task = await bailianAdapter.createVideo(cfg, { prompt: 'p', aspect: '16:9', duration: 5 }, http);
+  assert.equal(http.calls[0].headers['X-DashScope-Async'], 'enable');
+  assert.equal(http.calls[0].body.parameters.resolution, '720P');
+  const done = await bailianAdapter.pollVideo(cfg, task, http);
+  assert.equal(done.videoUrl, 'https://x/v.mp4');
+});
+
+test('百炼：业务空间域名切换，欠费中文', async () => {
+  const http = mockHttp([{ status: 403, json: { code: 'Arrearage', message: 'Access denied, please make sure your account is in good standing.' } }]);
+  await assert.rejects(
+    bailianAdapter.generateText({ apiKey: 'sk-x', model: 'qwen-plus', workspaceId: 'ws123' }, [], http),
+    /欠费/);
+  assert.match(http.calls[0].url, /ws123\.cn-beijing\.maas\.aliyuncs\.com/);
+});
+
+test('MiniMax：视频创建+轮询，余额错误中文', async () => {
+  const http = mockHttp([
+    { status: 200, json: { task_id: 'mm1', base_resp: { status_code: 0 } } },
+    { status: 200, json: { task: { status: 'succeeded', content: { url: 'https://x/v.mp4' } }, base_resp: { status_code: 0 } } },
+  ]);
+  const cfg = { apiKey: 'sk-api-x', model: 'MiniMax-H3-Lite' };
+  const task = await minimaxAdapter.createVideo(cfg, { prompt: 'p', aspect: '1:1', duration: 8 }, http);
+  assert.equal(http.calls[0].body.ratio, '1:1');
+  assert.equal(http.calls[0].body.duration, 8);
+  assert.equal((await minimaxAdapter.pollVideo(cfg, task, http)).videoUrl, 'https://x/v.mp4');
+
+  const broke = mockHttp([{ status: 200, json: { base_resp: { status_code: 1008, status_msg: 'balance' } } }]);
+  await assert.rejects(minimaxAdapter.generateText(cfg, [], broke), /余额不足/);
+});
+
+test('可灵：视频路径式端点+轮询，资源包错误中文', async () => {
+  const http = mockHttp([
+    { status: 200, json: { code: 0, data: { id: 'k1', status: 'submitted' } } },
+    { status: 200, json: { code: 0, data: { result: [{ id: 'k1', status: 'succeeded', outputs: [{ type: 'video', url: 'https://x/v.mp4' }] }] } } },
+  ]);
+  const cfg = { apiKey: 'k', model: 'kling-4.0-flash' };
+  const task = await klingAdapter.createVideo(cfg, { prompt: 'p', aspect: '16:9', duration: 10 }, http);
+  assert.match(http.calls[0].url, /text-to-video\/kling-4\.0-flash$/);
+  assert.equal(http.calls[0].body.settings.duration, 10);
+  assert.equal((await klingAdapter.pollVideo(cfg, task, http)).videoUrl, 'https://x/v.mp4');
+
+  const noPack = mockHttp([{ status: 429, json: { code: 1102, message: 'pack exhausted' } }]);
+  await assert.rejects(klingAdapter.createVideo(cfg, { prompt: 'p', aspect: '16:9', duration: 5 }, noPack), /资源包/);
+});
+
+test('费用预估：各家返回正数与说明', () => {
+  for (const a of [volcengineAdapter, bailianAdapter, minimaxAdapter, klingAdapter]) {
+    const v = a.estimateCost({ module: 'video', model: a.models.video[0].id }, { duration: 10 });
+    assert.ok(v.amount > 0 && v.note, a.id);
+  }
+});

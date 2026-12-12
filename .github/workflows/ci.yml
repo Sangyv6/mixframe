@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 适配器与逻辑测试（mock，不调真实 API）
+        run: npm test
+      - name: 前端语法检查
+        run: |
+          for f in $(find src/js -name '*.js'); do node --check "$f"; done
