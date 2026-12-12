@@ -117,11 +117,34 @@ fn load_secrets(app: tauri::AppHandle) -> Result<Option<String>, String> {
     String::from_utf8(plain).map(Some).map_err(|e| e.to_string())
 }
 
+// ---------- 成片下载转存 ----------
+// 平台结果链接多为 24 小时有效，生成完立刻下载到应用数据目录 media/，历史播本地文件。
+#[tauri::command]
+async fn download_media(app: tauri::AppHandle, url: String, filename: String) -> Result<String, String> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err("下载地址不对".into());
+    }
+    let safe: String = filename.chars().filter(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_')).collect();
+    if safe.is_empty() || safe.contains("..") {
+        return Err("文件名不对".into());
+    }
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("media");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let resp = reqwest::get(&url).await.map_err(|e| format!("下载成片失败：{e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("下载成片失败（状态 {}）", resp.status().as_u16()));
+    }
+    let bytes = resp.bytes().await.map_err(|e| format!("下载成片失败：{e}"))?;
+    let path = dir.join(&safe);
+    fs::write(&path, &bytes).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![http_request, save_secrets, load_secrets]);
+        .invoke_handler(tauri::generate_handler![http_request, save_secrets, load_secrets, download_media]);
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {

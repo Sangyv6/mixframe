@@ -184,8 +184,18 @@ $('#gen-video').addEventListener('click', async () => {
     if (!state.polling) { toast('已取消等待（平台任务可能仍在跑并计费）'); return; }
     recordCost('video', estimate, `视频 ${duration} 秒`);
     if (result.videoUrl) {
-      $('#video-result').innerHTML = `<video src="${result.videoUrl}" controls playsinline></video>`;
-      saveToHistory({ videoUrl: result.videoUrl });
+      let localPath = null;
+      if (isTauri()) {
+        try {
+          setProgress(95, '保存成片到本地…');
+          localPath = await window.__TAURI__.core.invoke('download_media', {
+            url: result.videoUrl, filename: `mixframe-${Date.now()}.mp4`,
+          });
+        } catch (e) { toast('成片保存到本地失败，历史里先保留链接'); }
+      }
+      const playSrc = localPath ? window.__TAURI__.core.convertFileSrc(localPath) : result.videoUrl;
+      $('#video-result').innerHTML = `<video src="${playSrc}" controls playsinline></video>`;
+      saveToHistory({ videoUrl: result.videoUrl, localPath });
     } else if (result.demo) {
       renderDemoVideo(result.demo);
       saveToHistory({ videoUrl: null, demoVideo: true });
@@ -232,12 +242,12 @@ function renderHistory() {
   $('#history-empty').classList.toggle('hidden', list.length > 0);
   $('#history-list').innerHTML = list.map(h => `
     <div class="history-item" data-id="${h.id}">
-      <div class="meta">${new Date(h.ts).toLocaleString('zh-CN')} · ${h.aspect || ''}${h.videoUrl ? ' · 有视频' : ''}${h.demoVideo ? ' · 演示视频' : ''}</div>
+      <div class="meta">${new Date(h.ts).toLocaleString('zh-CN')} · ${h.aspect || ''}${h.localPath ? ' · 视频已存本地' : h.videoUrl ? ' · 有视频' : ''}${h.demoVideo ? ' · 演示视频' : ''}</div>
       <div class="idea">${escapeHtml(h.idea || '（无标题）')}</div>
       <div class="prompt-preview">${escapeHtml(h.prompt || '')}</div>
       <div class="row">
         <button data-act="load">继续改</button>
-        ${h.videoUrl ? `<button data-act="play">播放</button>` : ''}
+        ${(h.videoUrl || h.localPath) ? `<button data-act="play">播放</button>` : ''}
         <button data-act="del">删除</button>
       </div>
     </div>`).join('');
@@ -252,7 +262,7 @@ $('#history-list').addEventListener('click', e => {
     if (state.currentId === id) state.currentId = null;
     renderHistory();
   } else if (btn.dataset.act === 'play') {
-    openViewer(`<video src="${item.videoUrl}" controls autoplay playsinline></video>`);
+    openViewer(`<video src="${playableSrc(item)}" controls autoplay playsinline></video>`);
   } else if (btn.dataset.act === 'load') {
     state.currentId = id;
     $('#idea').value = item.idea || '';
@@ -263,10 +273,14 @@ $('#history-list').addEventListener('click', e => {
     $('#preview-area').classList.remove('hidden');
     $('#video-area').classList.remove('hidden');
     if (item.previews?.length) $('#preview-grid').innerHTML = item.previews.map(u => `<img src="${u}" alt="预览图">`).join('');
-    if (item.videoUrl) $('#video-result').innerHTML = `<video src="${item.videoUrl}" controls playsinline></video>`;
+    if (item.videoUrl || item.localPath) $('#video-result').innerHTML = `<video src="${playableSrc(item)}" controls playsinline></video>`;
     switchTab('create');
   }
 });
+function playableSrc(item) {
+  if (item.localPath && isTauri()) return window.__TAURI__.core.convertFileSrc(item.localPath);
+  return item.videoUrl;
+}
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
 // ---------- 账本 ----------
