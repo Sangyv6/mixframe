@@ -1,10 +1,9 @@
 name: Release
 
 # 打 tag（如 v0.1.0）触发：构建 Windows x64 / Mac 通用包 / 安卓 APK 并发布到 GitHub Release。
-# 前置条件（维护者一次性设置，见 README「维护者：签名与更新」）：
-#   - tauri.conf.json 里 updater.pubkey 换成自己生成的更新公钥
-#   - 仓库 Secrets 配置 TAURI_SIGNING_PRIVATE_KEY / TAURI_SIGNING_PRIVATE_KEY_PASSWORD
-#   - 安卓正式签名（可选）：ANDROID_KEYSTORE_BASE64 等，见下方注释；不配则出 debug 签名包
+# 自动更新已配置：updater 公钥在 tauri.conf.json，私钥与安卓签名在仓库 Secrets
+# （TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)、ANDROID_KEYSTORE_BASE64 等）。
+# 维护者须离线备份私钥与安卓 keystore，丢失后老用户无法自动升级/覆盖安装。
 
 on:
   push:
@@ -48,6 +47,7 @@ jobs:
           releaseName: 'MixFrame · 影搭 ${{ github.ref_name }}'
           releaseBody: '下载对应系统的安装包。Mac 版为实验版，首次打开可能被系统拦截，请到「系统设置 → 隐私与安全性」点「仍要打开」。'
           releaseDraft: true
+          includeUpdaterJson: true
           args: ${{ matrix.args }}
 
   android:
@@ -78,10 +78,42 @@ jobs:
       - name: 初始化安卓工程（仓库未提交 gen/android 时自动生成）
         run: |
           if [ ! -d src-tauri/gen/android ]; then npm run tauri android init; fi
-      # 安卓正式签名：把 keystore 转 base64 存入 Secrets ANDROID_KEYSTORE_BASE64，
-      # 并配置 ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD / ANDROID_STORE_PASSWORD，
-      # 再按 Tauri 文档在 gen/android/keystore.properties 中引用。未配置时构建 debug 签名 APK，
-      # 可安装测试，但不能覆盖升级正式版。签名钥匙务必备份，丢失后老用户无法正常升级。
+      - name: 配置安卓正式签名
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > src-tauri/gen/android/mixframe.p12
+          cat > src-tauri/gen/android/keystore.properties <<EOF
+          storeFile=mixframe.p12
+          storePassword=$ANDROID_STORE_PASSWORD
+          storeType=PKCS12
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+          python3 - <<'PYEOF'
+          import pathlib
+          p = pathlib.Path('src-tauri/gen/android/app/build.gradle.kts')
+          s = p.read_text()
+          if 'keystore.properties' not in s:
+              s = s.replace('android {', '''android {
+              signingConfigs {
+                  create("release") {
+                      val props = java.util.Properties().apply {
+                          load(java.io.FileInputStream(rootProject.file("keystore.properties")))
+                      }
+                      storeFile = rootProject.file(props.getProperty("storeFile"))
+                      storePassword = props.getProperty("storePassword")
+                      storeType = props.getProperty("storeType")
+                      keyAlias = props.getProperty("keyAlias")
+                      keyPassword = props.getProperty("keyPassword")
+                  }
+              }''', 1)
+              s = s.replace('getByName("release") {', 'getByName("release") {\n            signingConfig = signingConfigs.getByName("release")', 1)
+              p.write_text(s)
+          PYEOF
       - name: 构建 APK（通用包）
         env:
           NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/26.1.10909125

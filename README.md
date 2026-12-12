@@ -66,14 +66,12 @@ npm run tauri dev # 桌面开发（需 Rust 环境）
 
 结构：`src/` 前端（原生 JS）、`src/js/adapters/` 一家一个适配器文件、`src-tauri/` Tauri 2 壳（HTTP 转发、Key 加密存储、自动更新）、`docs/` 调研与开发记录。
 
-### 维护者：签名与更新（一次性设置，首次发版前必做）
+### 维护者：签名与更新（已配置）
 
-1. 生成更新签名钥匙：`npm run tauri signer generate -w ~/.tauri/mixframe.key`
-   - 公钥填入 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`（替换占位符）
-   - 私钥与密码存入仓库 Secrets：`TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
-   - **私钥务必离线备份**：丢失后老用户无法通过自动更新升级，只能手动下载新版
-2. 安卓签名钥匙：生成 keystore 后按 release.yml 注释配置 Secrets，同样务必备份；丢失后新 APK 无法覆盖安装老版本
-3. 打 tag `vX.Y.Z` 触发构建，Release 先出草稿，核对三个包后再发布
+- 桌面自动更新：updater 公钥已写入 `src-tauri/tauri.conf.json`，私钥与密码存仓库 Secrets `TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`；打 tag 后 CI 生成签名更新包与 `latest.json`，软件内「检查更新」自动下载安装
+- 安卓正式签名：keystore 存仓库 Secrets `ANDROID_KEYSTORE_BASE64` 等，CI 构建时注入，APK 可覆盖升级
+- **私钥与安卓 keystore 务必离线备份**：丢失后老用户无法自动升级、安卓无法覆盖安装，只能手动重装
+- 发版：打 tag `vX.Y.Z` 触发构建，Release 先出草稿，核对三个包后再发布
 
 ## 许可证
 
