@@ -32,6 +32,66 @@ function isDemo() {
   return ['text', 'image', 'video'].some(m => config[m].provider === 'demo');
 }
 
+// ---------- 视频播放器（倍速/进度条/全屏） ----------
+function fmtTime(t) {
+  if (!Number.isFinite(t)) return '0:00';
+  const m = Math.floor(t / 60), sec = Math.floor(t % 60);
+  return `${m}:${String(sec).padStart(2, '0')}`;
+}
+function enhanceVideo(v) {
+  if (v.dataset.enhanced) return;
+  v.dataset.enhanced = '1';
+  v.removeAttribute('controls');
+  v.preload = 'auto';
+  const wrap = document.createElement('div');
+  wrap.className = 'player';
+  v.parentNode.insertBefore(wrap, v);
+  wrap.appendChild(v);
+  const bar = document.createElement('div');
+  bar.className = 'player-bar';
+  bar.innerHTML = `
+    <button class="p-play" title="播放/暂停">▶</button>
+    <input class="p-seek" type="range" min="0" max="1000" value="0">
+    <span class="p-time">0:00 / 0:00</span>
+    <select class="p-speed" title="倍速">
+      <option value="0.5">0.5x</option><option value="1" selected>1x</option>
+      <option value="1.5">1.5x</option><option value="2">2x</option>
+    </select>
+    <button class="p-full" title="全屏">⛶</button>`;
+  wrap.appendChild(bar);
+  const playBtn = bar.querySelector('.p-play');
+  const seek = bar.querySelector('.p-seek');
+  const time = bar.querySelector('.p-time');
+  let seeking = false;
+  const toggle = () => { v.paused ? v.play() : v.pause(); };
+  playBtn.addEventListener('click', toggle);
+  v.addEventListener('click', toggle);
+  v.addEventListener('play', () => {
+    playBtn.textContent = '⏸';
+    $$('video').forEach(o => { if (o !== v && !o.paused) o.pause(); });
+  });
+  v.addEventListener('pause', () => { playBtn.textContent = '▶'; });
+  v.addEventListener('loadedmetadata', () => { time.textContent = `0:00 / ${fmtTime(v.duration)}`; });
+  v.addEventListener('timeupdate', () => {
+    if (!seeking && v.duration) seek.value = Math.round(v.currentTime / v.duration * 1000);
+    time.textContent = `${fmtTime(v.currentTime)} / ${fmtTime(v.duration)}`;
+  });
+  seek.addEventListener('input', () => {
+    seeking = true;
+    if (v.duration) {
+      v.currentTime = seek.value / 1000 * v.duration;
+      time.textContent = `${fmtTime(v.currentTime)} / ${fmtTime(v.duration)}`;
+    }
+  });
+  seek.addEventListener('change', () => { seeking = false; });
+  bar.querySelector('.p-speed').addEventListener('change', e => { v.playbackRate = Number(e.target.value); });
+  bar.querySelector('.p-full').addEventListener('click', () => {
+    (wrap.requestFullscreen || v.requestFullscreen)?.call(wrap.requestFullscreen ? wrap : v);
+  });
+}
+new MutationObserver(() => $$('#video-result video, #segment-results video, #stitch-result video')
+  .forEach(enhanceVideo)).observe(document.body, { childList: true, subtree: true });
+
 // ---------- 预算 ----------
 function checkBudget(estimate) {
   const budget = Number(config.budgetMonthly) || 0;
@@ -71,7 +131,7 @@ $('#video-mode').addEventListener('click', () => {
   $('#segment-area').classList.toggle('hidden', !long);
   $('#gen-video').textContent = long ? `生成长视频（${state.videoMode} 秒）` : '生成视频';
   refreshEstimates();
-  if (state.sampleLoaded) renderSampleVideo();
+  if (state.sampleLoaded && $('#video-result video')) renderSampleVideo();
 });
 
 // ---------- 内置展示示例（飞机窗外云海） ----------
@@ -88,11 +148,15 @@ const SAMPLE_PROMPTS = {
 };
 const SAMPLE_VIDEOS = { single: ['assets/sample-4.mp4', '单段 · 4 秒'], 20: ['assets/sample-20.mp4', '长视频 · 20 秒'], 30: ['assets/sample-30.mp4', '长视频 · 30 秒'] };
 
+function stopAllVideos() {
+  $$('video').forEach(v => { try { v.pause(); } catch {} });
+}
 function renderSampleVideo() {
+  stopAllVideos();
   const [src, label] = SAMPLE_VIDEOS[state.videoMode] || SAMPLE_VIDEOS.single;
   $('#video-result').innerHTML = `
     <p class="hint">展示示例成片（${label}）· 切换上方模式可看不同长度</p>
-    <video class="result-video" src="${src}" controls playsinline preload="metadata"></video>
+    <video class="result-video" src="${src}" playsinline preload="auto"></video>
     <div class="row"><a class="download-btn" href="${src}" download>下载示例视频</a></div>`;
   $('#segment-results').innerHTML = '';
 }
@@ -102,16 +166,21 @@ $('#load-sample').addEventListener('click', () => {
   state.tier = 'detailed';
   $$('#tier-seg button').forEach(b => b.classList.toggle('active', b.dataset.v === 'detailed'));
   $('#idea').value = '飞机窗外云海';
-  $('#prompt').value = SAMPLE_PROMPTS.detailed;
-  state.versions = [SAMPLE_PROMPTS.detailed];
+  $('#prompt').value = '';
+  state.versions = [];
   renderVersions();
-  state.previews = ['assets/sample-preview.jpg'];
-  state.firstFrame = 'assets/sample-preview.jpg';
+  state.previews = [];
+  state.firstFrame = null;
   renderPreviews();
-  for (const id of ['#prompt-area', '#preview-area', '#video-area']) $(id).classList.remove('hidden');
-  renderSampleVideo();
-  toast('展示示例已载入：提示词三档可切换，视频可切换长度');
-  $('#prompt-area').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  stopAllVideos();
+  $('#video-result').innerHTML = '';
+  $('#segment-results').innerHTML = '';
+  for (const id of ['#prompt-area', '#preview-area', '#video-area']) $(id).classList.add('hidden');
+  toast('展示示例已载入：点「写提示词」开始第一步');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+$('#idea').addEventListener('input', e => {
+  if (state.sampleLoaded && e.target.value.trim() !== '飞机窗外云海') state.sampleLoaded = false;
 });
 
 $('#tier-seg').addEventListener('click', () => {
@@ -153,6 +222,19 @@ function saveToHistory(patch) {
 }
 
 async function writePrompt(revise = false) {
+  if (state.sampleLoaded && !revise) {
+    const btn = $('#write-prompt');
+    btn.disabled = true; btn.textContent = '生成中…';
+    await new Promise(r => setTimeout(r, 700));
+    $('#prompt').value = SAMPLE_PROMPTS[state.tier];
+    state.versions = [SAMPLE_PROMPTS[state.tier]];
+    renderVersions();
+    $('#prompt-area').classList.remove('hidden');
+    $('#preview-area').classList.remove('hidden');
+    btn.disabled = false; btn.textContent = '写提示词';
+    $('#prompt-area').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
   const idea = $('#idea').value.trim();
   if (!idea && !revise) return toast('先写一下大概内容', true);
   const adapter = adapterOf('text');
@@ -194,6 +276,18 @@ $('#versions').addEventListener('click', e => {
 });
 
 $('#gen-preview').addEventListener('click', async () => {
+  if (state.sampleLoaded) {
+    const btn = $('#gen-preview');
+    btn.disabled = true; btn.textContent = '生成中…';
+    await new Promise(r => setTimeout(r, 700));
+    state.previews = ['assets/sample-preview.jpg'];
+    state.firstFrame = 'assets/sample-preview.jpg';
+    renderPreviews();
+    $('#video-area').classList.remove('hidden');
+    btn.disabled = false; btn.textContent = '生成预览图';
+    $('#preview-area').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
   const adapter = adapterOf('image');
   const estimate = adapter.estimateCost?.(cfgOf('image'), { count: state.previewCount });
   if (!checkBudget(estimate)) return;
@@ -408,6 +502,20 @@ function renderSegmentResults() {
 }
 
 $('#gen-video').addEventListener('click', async () => {
+  if (state.sampleLoaded) {
+    const btn = $('#gen-video');
+    const bar = $('#video-progress');
+    btn.disabled = true;
+    bar.classList.remove('hidden');
+    bar.querySelector('div').style.width = '60%';
+    bar.querySelector('span').textContent = '生成中…';
+    await new Promise(r => setTimeout(r, 900));
+    bar.classList.add('hidden');
+    renderSampleVideo();
+    btn.disabled = false;
+    $('#video-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
   const adapter = adapterOf('video');
   const long = state.videoMode !== 'single';
   const duration = long ? 10 : (Number($('#duration').value) || 5);
