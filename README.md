@@ -58,7 +58,7 @@
 
 ## 安全说明
 
-- 开源、GitHub Actions 公开打包，可自行核对构建过程；发布包附校验信息
+- 开源，发布包附校验信息
 - API Key 加密保存在本机：桌面版加密密钥由系统钥匙串托管；安卓版暂存应用私有目录（依赖系统沙箱，第二步改 Android Keystore）
 - 无统计埋点；Key 只发往你所选平台的官方接口
 - 导出文件默认不含 Key；含 Key 导出强制设密码并加密
@@ -76,10 +76,9 @@ npm run tauri dev # 桌面开发（需 Rust 环境）
 
 ### 维护者：签名与更新（已配置）
 
-- 桌面自动更新：updater 公钥已写入 `src-tauri/tauri.conf.json`，私钥与密码存仓库 Secrets `TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`；打 tag 后 CI 生成签名更新包与 `latest.json`，软件内「检查更新」自动下载安装
-- 安卓正式签名：keystore 存仓库 Secrets `ANDROID_KEYSTORE_BASE64` 等，CI 构建时注入，APK 可覆盖升级
+- 桌面自动更新：updater 公钥已写入 `src-tauri/tauri.conf.json`，私钥与密码存仓库 Secrets `TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`；软件内「检查更新」自动下载安装
+- 安卓正式签名：keystore 存仓库 Secrets `ANDROID_KEYSTORE_BASE64` 等，APK 可覆盖升级
 - **私钥与安卓 keystore 务必离线备份**：丢失后老用户无法自动升级、安卓无法覆盖安装，只能手动重装
-- 发版：打 tag `vX.Y.Z` 触发构建，Release 先出草稿，核对三个包后再发布
 
 ## 许可证
 
