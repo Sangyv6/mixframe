@@ -14,7 +14,7 @@ export const PRESETS = [
 
 const SIZES = { '16:9': '1280x720', '9:16': '720x1280', '1:1': '1024x1024' };
 
-// 接口地址兜底：只填域名（如 https://yiqiaoapi.com）自动补 /v1，
+// 接口地址兜底：只填域名（如 https://relay.example.com）自动补 /v1，
 // 填到 /chat/completions 也能识别。
 export function normalizeBase(cfg) {
   let base = (cfg.baseUrl || '').trim().replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
@@ -36,7 +36,7 @@ function makeAdapter({ id, name, modules, models, guide, defaultBase = '', custo
   const check = r => { if (r.status >= 400) throw errorFromStatus(r.status, r, name); };
   const needBase = cfg => {
     const base = baseOf(cfg);
-    if (!base) throw new AdapterError('bad_request', '请先在设置里填写接口地址（如 https://yiqiaoapi.com）');
+    if (!base) throw new AdapterError('bad_request', '请先在设置里填写接口地址（如 https://relay.example.com）');
     return base;
   };
   const needModel = cfg => {

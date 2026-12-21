@@ -271,13 +271,13 @@ test('查询可用模型：Gemini 列表按模块过滤，新模型能选', asyn
 
 test('中转站地址只填域名自动补 /v1，没选模型测试连接先查模型', async () => {
   const { openaiCompatAdapter, normalizeBase } = await import('../src/js/adapters/openai-compat.js');
-  assert.equal(normalizeBase({ baseUrl: 'https://yiqiaoapi.com' }), 'https://yiqiaoapi.com/v1');
-  assert.equal(normalizeBase({ baseUrl: 'https://yiqiaoapi.com/v1/' }), 'https://yiqiaoapi.com/v1');
+  assert.equal(normalizeBase({ baseUrl: 'https://relay.example.com' }), 'https://relay.example.com/v1');
+  assert.equal(normalizeBase({ baseUrl: 'https://relay.example.com/v1/' }), 'https://relay.example.com/v1');
   assert.equal(normalizeBase({ baseUrl: 'https://api.deepseek.com' }), 'https://api.deepseek.com');
   const http = mockHttp([{ status: 200, json: { data: [{ id: 'gpt-6.2-sol' }, { id: 'gpt-6.3-astra' }] } }]);
   const r = await openaiCompatAdapter.testConnection(
-    { apiKey: 'k', baseUrl: 'https://yiqiaoapi.com', model: '' }, http);
-  assert.equal(http.calls[0].url, 'https://yiqiaoapi.com/v1/models');
+    { apiKey: 'k', baseUrl: 'https://relay.example.com', model: '' }, http);
+  assert.equal(http.calls[0].url, 'https://relay.example.com/v1/models');
   assert.match(r.message, /查到 2 个模型/);
 });
 
@@ -294,12 +294,12 @@ test('OpenAI 官方文本+图片，中转站兼容生图生视频', async () => 
     { status: 200, json: { id: 'vid1', status: 'queued' } },
     { status: 200, json: { id: 'vid1', status: 'completed' } },
   ]);
-  const cfg = { apiKey: 'k', baseUrl: 'https://yiqiaoapi.com', model: 'sora-2' };
+  const cfg = { apiKey: 'k', baseUrl: 'https://relay.example.com', model: 'sora-2' };
   const task = await openaiCompatAdapter.createVideo(cfg,
     { prompt: 'p', aspect: '9:16', duration: 10, firstFrame: { url: 'data:image/jpeg;base64,BBBB' } }, http);
-  assert.equal(http.calls[0].url, 'https://yiqiaoapi.com/v1/videos');
+  assert.equal(http.calls[0].url, 'https://relay.example.com/v1/videos');
   assert.equal(http.calls[0].body.input_reference.image_url, 'data:image/jpeg;base64,BBBB');
   const done = await openaiCompatAdapter.pollVideo(cfg, task, http);
-  assert.equal(done.videoUrl, 'https://yiqiaoapi.com/v1/videos/vid1/content');
+  assert.equal(done.videoUrl, 'https://relay.example.com/v1/videos/vid1/content');
   assert.equal(done.needsAuth, true);
 });
