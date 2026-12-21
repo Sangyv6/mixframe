@@ -45,7 +45,16 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'MixFrame · 影搭 ${{ github.ref_name }}'
-          releaseBody: '下载对应系统的安装包。Mac 版为实验版，首次打开可能被系统拦截，请到「系统设置 → 隐私与安全性」点「仍要打开」。'
+          releaseBody: |
+            ## v0.2.0 更新
+            - 全新界面与图标（M 胶片）
+            - 新增 DeepSeek、Meta Muse、OpenAI 套装；OpenAI 兼容扩到图片/视频，中转站填域名即可直用
+            - 填 Key 自动查询可用模型并合并进下拉框
+            - 参考图（最多 6 张）、预览图设首帧、长视频 20/30 秒拆段生成与拼接
+            - 内置展示示例：飞机窗外云海，三档提示词 + 预览图 + 4/20/30 秒视频，一步一步演示
+            - 视频播放器：倍速、进度条拖动/点击跳转、全屏，切界面自动暂停
+
+            下载对应系统的安装包。Mac 版为实验版，首次打开可能被系统拦截，请到「系统设置 → 隐私与安全性」点「仍要打开」。
           releaseDraft: true
           includeUpdaterJson: true
           args: ${{ matrix.args }}
