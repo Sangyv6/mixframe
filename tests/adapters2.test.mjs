@@ -20,14 +20,17 @@ function mockHttp(responses) {
   return http;
 }
 
-test('注册表：模块覆盖正确，可灵无文本，兼容仅文本', () => {
+test('注册表：模块覆盖正确，可灵无文本，OpenAI 无视频，兼容三模块', () => {
   assert.ok(!adaptersForModule('text').some(a => a.id === 'kling'));
   assert.ok(adaptersForModule('text').some(a => a.id === 'openai-compat'));
   assert.ok(adaptersForModule('text').some(a => a.id === 'deepseek'));
   assert.ok(!adaptersForModule('image').some(a => a.id === 'deepseek'));
   assert.ok(!adaptersForModule('video').some(a => a.id === 'deepseek'));
-  assert.ok(!adaptersForModule('video').some(a => a.id === 'openai-compat'));
-  for (const b of BUNDLES) assert.equal(ADAPTERS[b.provider].modules.length, 3);
+  assert.ok(adaptersForModule('video').some(a => a.id === 'openai-compat'));
+  assert.ok(adaptersForModule('text').some(a => a.id === 'openai'));
+  assert.ok(adaptersForModule('image').some(a => a.id === 'openai'));
+  assert.ok(!adaptersForModule('video').some(a => a.id === 'openai'));
+  for (const b of BUNDLES) assert.ok(ADAPTERS[b.provider].modules.length >= 2);
   for (const a of Object.values(ADAPTERS)) {
     if (a.id !== 'demo') assert.equal(a.verified, false, `${a.id} 应标未实测`);
   }
@@ -276,4 +279,27 @@ test('中转站地址只填域名自动补 /v1，没选模型测试连接先查�
     { apiKey: 'k', baseUrl: 'https://yiqiaoapi.com', model: '' }, http);
   assert.equal(http.calls[0].url, 'https://yiqiaoapi.com/v1/models');
   assert.match(r.message, /查到 2 个模型/);
+});
+
+test('OpenAI 官方文本+图片，中转站兼容生图生视频', async () => {
+  const { openaiAdapter, openaiCompatAdapter } = await import('../src/js/adapters/openai-compat.js');
+  assert.deepEqual(openaiAdapter.modules, ['text', 'image']);
+  let http = mockHttp([{ status: 200, json: { data: [{ b64_json: 'AAAA' }] } }]);
+  const im = await openaiAdapter.generateImages({ apiKey: 'k', model: 'gpt-image-2.6-flare' },
+    { prompt: '山', count: 1, aspect: '16:9' }, http);
+  assert.equal(http.calls[0].url, 'https://api.openai.com/v1/images/generations');
+  assert.equal(im.images[0].url, 'data:image/png;base64,AAAA');
+
+  http = mockHttp([
+    { status: 200, json: { id: 'vid1', status: 'queued' } },
+    { status: 200, json: { id: 'vid1', status: 'completed' } },
+  ]);
+  const cfg = { apiKey: 'k', baseUrl: 'https://yiqiaoapi.com', model: 'sora-2' };
+  const task = await openaiCompatAdapter.createVideo(cfg,
+    { prompt: 'p', aspect: '9:16', duration: 10, firstFrame: { url: 'data:image/jpeg;base64,BBBB' } }, http);
+  assert.equal(http.calls[0].url, 'https://yiqiaoapi.com/v1/videos');
+  assert.equal(http.calls[0].body.input_reference.image_url, 'data:image/jpeg;base64,BBBB');
+  const done = await openaiCompatAdapter.pollVideo(cfg, task, http);
+  assert.equal(done.videoUrl, 'https://yiqiaoapi.com/v1/videos/vid1/content');
+  assert.equal(done.needsAuth, true);
 });

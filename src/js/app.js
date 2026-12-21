@@ -767,12 +767,15 @@ $('#bundle-row').addEventListener('click', async e => {
   const provider = e.target.closest('button')?.dataset.bundle;
   if (!provider) return;
   const adapter = ADAPTERS[provider];
-  for (const m of ['text', 'image', 'video']) {
+  for (const m of adapter.modules) {
     config[m] = { ...config[m], provider, model: adapter.models[m]?.[0]?.id || '' };
   }
   store.config = config;
+  state.fetchedModels = {};
   renderSettings(); refreshDurations();
-  toast(`已套用${adapter.name}，在任意模块填一次 Key 即可（三个模块共用）`);
+  toast(adapter.modules.length === 3
+    ? `已套用${adapter.name}，在任意模块填一次 Key 即可（三个模块共用）`
+    : `已套用${adapter.name}（${adapter.modules.length} 个模块），其余模块请另选平台`);
 });
 
 // ---------- 导入导出 ----------
