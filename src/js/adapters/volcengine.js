@@ -1,6 +1,7 @@
 // 火山方舟适配器（一把 Key 三环节，未实测）。
 // 依据 docs/research-volc-bailian.md（2026-12-12 官方文档）。
 import { httpRequest, AdapterError, errorFromStatus, extractMessage } from '../http.js';
+import { imageUrl, imageUrls } from './image-input.js';
 
 const BASE = 'https://ark.cn-beijing.volces.com/api/v3';
 
@@ -52,7 +53,7 @@ export const volcengineAdapter = {
       { id: 'doubao-seedance-2-5-260628', label: 'Seedance 2.5', durations: [4, 5, 8, 10, 15, 20, 30], aspects: ['16:9', '9:16', '1:1'] },
     ],
   },
-  capabilities: { referenceImage: true, referenceImageNote: '官方支持参考图（Base64/URL），软件入口第二步开放' },
+  capabilities: { referenceImage: true, firstFrame: true, visionText: true, referenceImageNote: '参考图/首帧支持公网 URL 与 Base64 直传（未实测）' },
 
   async testConnection(cfg, http = httpRequest) {
     const r = await http({
@@ -78,12 +79,14 @@ export const volcengineAdapter = {
   },
 
   // Seedream 无 n 参数：多张靠多次请求（串行，避免并发限流）。
-  async generateImages(cfg, { prompt, count = 1, aspect = '16:9' }, http = httpRequest) {
+  async generateImages(cfg, { prompt, count = 1, aspect = '16:9', referenceImages = [] }, http = httpRequest) {
+    const refs = imageUrls(referenceImages).slice(0, 10);
     const images = [];
     for (let i = 0; i < count; i++) {
       const r = await http({
         method: 'POST', url: `${BASE}/images/generations`, headers: headers(cfg),
-        body: { model: cfg.model, prompt, size: SIZES[aspect] || '1024x1024', response_format: 'url', watermark: false },
+        body: { model: cfg.model, prompt, size: SIZES[aspect] || '1024x1024', response_format: 'url', watermark: false,
+          ...(refs.length ? { image: refs.length === 1 ? refs[0] : refs } : {}) },
       });
       check(r);
       const url = r.json?.data?.[0]?.url;
@@ -93,13 +96,21 @@ export const volcengineAdapter = {
     return { images };
   },
 
-  async createVideo(cfg, { prompt, aspect, duration }, http = httpRequest) {
+  async createVideo(cfg, { prompt, aspect, duration, referenceImages = [], firstFrame = null }, http = httpRequest) {
+    const content = [{ type: 'text', text: prompt }];
+    if (firstFrame) {
+      content.push({ type: 'image_url', image_url: { url: imageUrl(firstFrame) }, role: 'first_frame' });
+    } else {
+      for (const url of imageUrls(referenceImages).slice(0, 9)) {
+        content.push({ type: 'image_url', image_url: { url }, role: 'reference_image' });
+      }
+    }
     const r = await http({
       method: 'POST', url: `${BASE}/contents/generations/tasks`, headers: headers(cfg),
       body: {
         model: cfg.model,
-        content: [{ type: 'text', text: prompt }],
-        resolution: '720p', ratio: aspect, duration,
+        content,
+        resolution: '720p', ratio: firstFrame ? 'adaptive' : aspect, duration,
         generate_audio: true, watermark: false,
       },
     });

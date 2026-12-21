@@ -4,6 +4,7 @@
 // Veo/Imagen 已在 Gemini API 关停：视频用 Gemini Omni Flash（同步返回 base64 MP4），
 // 图片用 Nano Banana 系列。响应统一解析 steps[]（精确结构待实测，解析做了多路兜底）。
 import { httpRequest, AdapterError, errorFromStatus, looksLikeBalance } from '../http.js';
+import { geminiImageBlock } from './image-input.js';
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 
@@ -56,7 +57,7 @@ export const geminiAdapter = {
       { id: 'gemini-omni-1.2-flash', label: 'gemini-omni-1.2-flash（Omni）', durations: [3, 5, 8, 10, 12, 15], aspects: ['16:9', '9:16'] },
     ],
   },
-  capabilities: { referenceImage: true, referenceImageNote: '官方支持参考图（视频最多 6 张），软件入口第二步开放' },
+  capabilities: { referenceImage: true, firstFrame: true, visionText: true, referenceImageNote: '参考图/首帧以 Base64 混排输入（视频最多 6 张，未实测）' },
 
   async testConnection(cfg, http = httpRequest) {
     const r = await http({
@@ -69,10 +70,22 @@ export const geminiAdapter = {
 
   async generateText(cfg, messages, http = httpRequest) {
     // system_instruction 字段待实测，先把系统提示拼进输入文本（稳妥）。
-    const text = messages.map(m => m.content).join('\n\n');
+    const parts = [];
+    const texts = [];
+    for (const m of messages) {
+      if (Array.isArray(m.content)) {
+        for (const c of m.content) {
+          if (c.type === 'text') texts.push(c.text);
+          else if (c.type === 'image_url') {
+            const block = geminiImageBlock(c.image_url?.url);
+            if (block) parts.push(block);
+          }
+        }
+      } else texts.push(m.content);
+    }
     const r = await http({
       method: 'POST', url: ENDPOINT, headers: headers(cfg),
-      body: { model: cfg.model, input: [{ type: 'text', text }] },
+      body: { model: cfg.model, input: [{ type: 'text', text: texts.join('\n\n') }, ...parts] },
     });
     check(r);
     const out = r.json?.output_text
@@ -81,13 +94,15 @@ export const geminiAdapter = {
     return { text: out.trim(), usage: { inputTokens: null, outputTokens: null } };
   },
 
-  async generateImages(cfg, { prompt, count = 1, aspect = '16:9' }, http = httpRequest) {
+  async generateImages(cfg, { prompt, count = 1, aspect = '16:9', referenceImages = [] }, http = httpRequest) {
+    const refBlocks = referenceImages.map(geminiImageBlock).filter(Boolean).slice(0, 6);
     const images = [];
     for (let i = 0; i < count; i++) {
       const r = await http({
         method: 'POST', url: ENDPOINT, headers: headers(cfg),
         body: {
-          model: cfg.model, input: prompt,
+          model: cfg.model,
+          input: refBlocks.length ? [{ type: 'text', text: prompt }, ...refBlocks] : prompt,
           response_format: { type: 'image', aspect_ratio: aspect, image_size: '1K' },
         },
       });
@@ -101,14 +116,19 @@ export const geminiAdapter = {
   },
 
   // Omni 是同步长请求：createVideo 内完成生成，pollVideo 直接返回结果。
-  async createVideo(cfg, { prompt, aspect, duration }, http = httpRequest) {
+  async createVideo(cfg, { prompt, aspect, duration, referenceImages = [], firstFrame = null }, http = httpRequest) {
     if (aspect === '1:1') {
       throw new AdapterError('bad_request', 'Gemini Omni 视频只支持 16:9 和 9:16，请换个画幅或换视频平台');
     }
+    const imgBlocks = (firstFrame ? [firstFrame] : referenceImages)
+      .map(geminiImageBlock).filter(Boolean).slice(0, 6);
+    const input = imgBlocks.length
+      ? [{ type: 'text', text: firstFrame ? `以所给图片为首帧，${prompt}` : prompt }, ...imgBlocks]
+      : prompt;
     const r = await http({
       method: 'POST', url: ENDPOINT, headers: headers(cfg),
       body: {
-        model: cfg.model, input: prompt,
+        model: cfg.model, input,
         response_format: { type: 'video', aspect_ratio: aspect, duration: `${duration}s` },
       },
     });

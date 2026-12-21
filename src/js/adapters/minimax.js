@@ -2,6 +2,7 @@
 // 依据 docs/research-minimax-kling.md（2026-12-12 官方文档）。国内域名 api.minimax.cn。
 // 须用按量付费 API Key（sk-api- 开头），M Plan 订阅 Key 可能调不了视频。
 import { httpRequest, AdapterError, errorFromStatus, extractMessage } from '../http.js';
+import { imageUrl, imageUrls } from './image-input.js';
 
 const BASE = 'https://api.minimax.cn';
 
@@ -50,7 +51,7 @@ export const minimaxAdapter = {
       { id: 'MiniMax-H3-Highspeed', label: 'MiniMax-H3 极速', durations: [4, 5, 8, 10, 12, 15], aspects: ['16:9', '9:16', '1:1'] },
     ],
   },
-  capabilities: { referenceImage: true, referenceImageNote: '官方支持参考图，本地图直传方式待实测，软件入口第二步开放' },
+  capabilities: { referenceImage: true, firstFrame: true, visionText: true, referenceImageNote: '参考图走图片编辑接口、首帧走图生视频；本地图 Base64 直传待实测' },
 
   async testConnection(cfg, http = httpRequest) {
     const r = await http({
@@ -75,14 +76,24 @@ export const minimaxAdapter = {
     };
   },
 
-  async generateImages(cfg, { prompt, count = 1, aspect = '16:9' }, http = httpRequest) {
-    const r = await http({
-      method: 'POST', url: `${BASE}/v1/images/generations`, headers: headers(cfg),
-      body: {
-        model: cfg.model, prompt, n: count, aspect_ratio: aspect, area: '1K',
-        response_format: 'url', disable_prompt_enhanced: true,
-      },
-    });
+  async generateImages(cfg, { prompt, count = 1, aspect = '16:9', referenceImages = [] }, http = httpRequest) {
+    const refs = imageUrls(referenceImages).slice(0, 16);
+    const r = refs.length
+      ? await http({
+          method: 'POST', url: `${BASE}/v1/images/edits`, headers: headers(cfg),
+          body: {
+            model: cfg.model, prompt, n: count, aspect_ratio: aspect,
+            images: refs.map(url => ({ image_url: url })),
+            response_format: 'url',
+          },
+        })
+      : await http({
+          method: 'POST', url: `${BASE}/v1/images/generations`, headers: headers(cfg),
+          body: {
+            model: cfg.model, prompt, n: count, aspect_ratio: aspect, area: '1K',
+            response_format: 'url', disable_prompt_enhanced: true,
+          },
+        });
     check(r);
     const images = [];
     for (const d of r.json?.data || []) {
@@ -95,13 +106,21 @@ export const minimaxAdapter = {
     return { images };
   },
 
-  async createVideo(cfg, { prompt, aspect, duration }, http = httpRequest) {
-    const resolution = cfg.model === 'MiniMax-H3' ? '768P' : '768P';
+  async createVideo(cfg, { prompt, aspect, duration, referenceImages = [], firstFrame = null }, http = httpRequest) {
+    const resolution = '768P';
+    const content = [{ type: 'text', text: prompt }];
+    if (firstFrame) {
+      content.push({ type: 'image_url', image_url: { url: imageUrl(firstFrame) }, role: 'first_frame' });
+    } else {
+      for (const url of imageUrls(referenceImages).slice(0, 9)) {
+        content.push({ type: 'image_url', image_url: { url }, role: 'reference_image' });
+      }
+    }
     const r = await http({
       method: 'POST', url: `${BASE}/v2/video_generation`, headers: headers(cfg),
       body: {
         model: cfg.model,
-        content: [{ type: 'text', text: prompt }],
+        content,
         resolution, duration, ratio: aspect, generate_audio: true,
       },
     });

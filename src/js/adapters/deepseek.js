@@ -35,7 +35,7 @@ export const deepseekAdapter = {
       { id: 'deepseek-v4-pro', label: 'deepseek-v4-pro（更强，贵一些）' },
     ],
   },
-  capabilities: { referenceImage: false },
+  capabilities: { referenceImage: true, visionText: true, referenceImageNote: 'deepseek-flash 支持看图写提示词；参考图不传给视频平台时只借鉴风格' },
 
   async testConnection(cfg, http = httpRequest) {
     // 查模型列表探活：只验 Key，不产生生成费用。

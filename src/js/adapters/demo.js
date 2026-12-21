@@ -14,13 +14,14 @@ text: [{ id: 'demo-text', label: '演示文本（占位）'}],
 image: [{ id: 'demo-image', label: '演示图片（占位）'}],
 video: [{ id: 'demo-video', label: '演示视频（占位）', durations: [5, 10], aspects: ['16:9', '9:16', '1:1']}],
 },
-capabilities: { referenceImage: false},
+capabilities: { referenceImage: true, firstFrame: true, visionText: false},
 
 async testConnection() { return { ok: true, message: '演示模式，无需 Key'};},
 
 async generateText(cfg, messages) {
 await sleep(600);
-const user = messages[messages.length - 1]?.content || '';
+const raw = messages[messages.length - 1]?.content || '';
+const user = Array.isArray(raw) ? raw.filter(c=>c.type==='text').map(c=>c.text).join(' ') : raw;
 const idea = user.replace(/^大概内容：/, '').slice(0, 60);
 return {
 text: `主体：${idea}。环境：雨夜空山，薄雾弥漫，远处古寺轮廓隐现。构图：大面积留白，主体居于画面下三分之一。光影：暗青蓝低饱和，微弱暖光自窗内透出。运镜：缓慢推进后轻微上摇。声音：雨声与远处钟声。技术参数：写实、电影质感、高细节。前段建立环境，中段主体动作展开，后段收于静景。负面与一致性：不要文字水印，主体外观前后一致，不要多余肢体。（这是演示占位，填入真实 API Key 后将由所选模型生成）`,

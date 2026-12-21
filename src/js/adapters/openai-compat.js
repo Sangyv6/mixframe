@@ -33,7 +33,7 @@ export const openaiCompatAdapter = {
       { id: 'kimi-k3', label: 'kimi-k3（Kimi）' },
     ],
   },
-  capabilities: { referenceImage: false, customBaseUrl: true, presets: PRESETS },
+  capabilities: { referenceImage: true, visionText: true, customBaseUrl: true, presets: PRESETS },
 
   async testConnection(cfg, http = httpRequest) {
     const r = await http({

@@ -3,6 +3,7 @@
 // 默认走旧域名 dashscope.aliyuncs.com（免 WorkspaceId，待实测新模型支持情况）；
 // 用户填了业务空间 ID 时改走专属域名。
 import { httpRequest, AdapterError, errorFromStatus, extractMessage } from '../http.js';
+import { imageUrl, imageUrls } from './image-input.js';
 
 function hosts(cfg) {
   const ws = (cfg.workspaceId || '').trim();
@@ -68,7 +69,7 @@ export const bailianAdapter = {
       { id: 'wan3.0-video-prime', label: '万相 3.0 优速', durations: [2, 5, 8, 10, 15, 20, 30], aspects: ['16:9', '9:16', '1:1'] },
     ],
   },
-  capabilities: { referenceImage: true, workspaceId: true, referenceImageNote: '官方支持参考图（Base64/URL），软件入口第二步开放' },
+  capabilities: { referenceImage: true, firstFrame: true, visionText: true, workspaceId: true, referenceImageNote: '参考图/首帧支持公网 URL 与 Base64 直传；首帧与参考图不能同时传（未实测）' },
 
   async testConnection(cfg, http = httpRequest) {
     const r = await http({
@@ -93,12 +94,14 @@ export const bailianAdapter = {
     };
   },
 
-  async generateImages(cfg, { prompt, count = 1, aspect = '16:9' }, http = httpRequest) {
+  async generateImages(cfg, { prompt, count = 1, aspect = '16:9', referenceImages = [] }, http = httpRequest) {
+    const refs = imageUrls(referenceImages).slice(0, 3);
     const r = await http({
       method: 'POST', url: `${hosts(cfg).compat}/images/generations`, headers: headers(cfg),
       body: {
         model: cfg.model, prompt, n: count, size: SIZES[aspect] || '1024x1024',
         response_format: 'url', prompt_extend: false, watermark: false,
+        ...(refs.length ? { image: refs.length === 1 ? refs[0] : refs } : {}),
       },
     });
     check(r);
@@ -107,14 +110,17 @@ export const bailianAdapter = {
     return { images };
   },
 
-  async createVideo(cfg, { prompt, aspect, duration }, http = httpRequest) {
+  async createVideo(cfg, { prompt, aspect, duration, referenceImages = [], firstFrame = null }, http = httpRequest) {
+    const media = firstFrame
+      ? [{ type: 'first_frame', url: imageUrl(firstFrame) }]
+      : imageUrls(referenceImages).slice(0, 10).map(url => ({ type: 'reference_image', url }));
     const r = await http({
       method: 'POST',
       url: `${hosts(cfg).native}/services/aigc/video-generation/video-synthesis`,
       headers: headers(cfg, { 'X-DashScope-Async': 'enable' }),
       body: {
         model: cfg.model,
-        input: { prompt },
+        input: { prompt, ...(media.length ? { media } : {}) },
         parameters: { resolution: '720P', ratio: aspect, duration, prompt_extend: false, watermark: false },
       },
     });

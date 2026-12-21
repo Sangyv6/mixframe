@@ -1,5 +1,5 @@
 import { ADAPTERS, adaptersForModule, BUNDLES } from './adapters/registry.js';
-import { buildPromptMessages } from './prompt-template.js';
+import { buildPromptMessages, buildSplitMessages, parseSegments } from './prompt-template.js';
 import { store, loadKeys, saveKeys, keysAreSecure, addLedger, monthSpent, buildExport, applyImport } from './store.js';
 import { isTauri } from './http.js';
 
@@ -11,6 +11,8 @@ let keys = {};
 let state = {
   tier: 'standard', aspect: '16:9', previewCount: 1,
   versions: [], currentId: null, videoTask: null, polling: false,
+  referenceImages: [], previews: [], firstFrame: null,
+  videoMode: 'single', segments: [], segmentResults: [],
 };
 
 function toast(msg, isError = false) {
@@ -61,13 +63,22 @@ function segInit(id, key, parse = v => v) {
 segInit('#tier-seg', 'tier');
 segInit('#aspect-seg', 'aspect');
 segInit('#preview-count', 'previewCount', Number);
+segInit('#video-mode', 'videoMode');
+$('#video-mode').addEventListener('click', () => {
+  const long = state.videoMode !== 'single';
+  $('#duration-wrap').classList.toggle('hidden', long);
+  $('#long-note').classList.toggle('hidden', !long);
+  $('#segment-area').classList.toggle('hidden', !long);
+  $('#gen-video').textContent = long ? `生成长视频（${state.videoMode} 秒）` : '生成视频';
+  refreshEstimates();
+});
 
 function refreshEstimates() {
   const t = adapterOf('text').estimateCost?.(cfgOf('text'), { inputChars: 800, outputChars: 1200 });
   $('#prompt-estimate').textContent = t ? `预估费用约 ¥${t.amount.toFixed(3)}（${t.note || '预估，以平台账单为准'}）` : '';
   const im = adapterOf('image').estimateCost?.(cfgOf('image'), { count: state.previewCount });
   $('#preview-estimate').textContent = im ? `预估费用约 ¥${im.amount.toFixed(2)}（预估，以平台账单为准）` : '';
-  const dur = Number($('#duration').value) || 5;
+  const dur = state.videoMode === 'single' ? (Number($('#duration').value) || 5) : Number(state.videoMode);
   const v = adapterOf('video').estimateCost?.(cfgOf('video'), { duration: dur });
   $('#video-estimate').textContent = v ? `预估费用约 ¥${v.amount.toFixed(2)}（预估，以平台账单为准）` : '';
 }
@@ -105,11 +116,13 @@ async function writePrompt(revise = false) {
   const btn = revise ? $('#revise-btn') : $('#write-prompt');
   btn.disabled = true; btn.textContent = '生成中…';
   try {
-    const messages = buildPromptMessages({
+    let messages = buildPromptMessages({
       idea, tier: state.tier, aspect: state.aspect,
       reviseOf: revise ? $('#prompt').value : '',
       instruction: revise ? $('#revise-input').value.trim() : '',
+      referenceCount: state.referenceImages.length,
     });
+    messages = withReferenceVision(adapter, messages);
     const { text } = await adapter.generateText(cfgOf('text'), messages);
     $('#prompt').value = text;
     state.versions.push(text);
@@ -144,63 +157,263 @@ $('#gen-preview').addEventListener('click', async () => {
   try {
     const { images } = await adapter.generateImages(cfgOf('image'), {
       prompt: $('#prompt').value, count: state.previewCount, aspect: state.aspect,
+      referenceImages: state.referenceImages,
     });
-    $('#preview-grid').innerHTML = images.map(im => `<img src="${im.url}" alt="预览图">`).join('');
+    state.previews = images.map(i => i.url);
+    if (state.firstFrame && !state.previews.includes(state.firstFrame)) state.firstFrame = null;
+    renderPreviews();
     recordCost('image', estimate, `预览图 ×${images.length}`);
-    saveToHistory({ previews: images.map(i => i.url) });
+    saveToHistory({ previews: state.previews, referenceCount: state.referenceImages.length });
   } catch (e) { fail(e); }
   finally { btn.disabled = false; btn.textContent = '生成预览图'; }
 });
 $('#preview-grid').addEventListener('click', e => {
+  const btn = e.target.closest('.first-btn');
+  if (btn) {
+    const url = state.previews[Number(btn.dataset.i)];
+    state.firstFrame = state.firstFrame === url ? null : url;
+    renderPreviews();
+    toast(state.firstFrame ? '已设为首帧，视频将从这张图开始' : '已取消首帧');
+    return;
+  }
   if (e.target.tagName === 'IMG') openViewer(`<img src="${e.target.src}" alt="预览图">`);
 });
+function renderPreviews() {
+  $('#first-frame-note').classList.toggle('hidden', !state.previews.length);
+  $('#preview-grid').innerHTML = state.previews.map((url, i) => `
+    <div class="preview-item ${state.firstFrame === url ? 'selected' : ''}">
+      <img src="${url}" alt="预览图 ${i + 1}">
+      <button class="first-btn" data-i="${i}">${state.firstFrame === url ? '✓ 已设为首帧' : '设为首帧'}</button>
+    </div>`).join('');
+}
+
+// ---------- 参考图 ----------
+function withReferenceVision(adapter, messages) {
+  if (!state.referenceImages.length || !adapter.capabilities?.visionText) return messages;
+  const out = messages.map(m => ({ ...m }));
+  const last = out[out.length - 1];
+  last.content = [
+    { type: 'text', text: last.content },
+    ...state.referenceImages.map(r => ({ type: 'image_url', image_url: { url: r.url } })),
+  ];
+  return out;
+}
+function renderRefs() {
+  $('#ref-grid').innerHTML = state.referenceImages.map((r, i) => `
+    <div class="ref-thumb"><img src="${r.url}" alt="参考图 ${i + 1}">
+    <button data-ref-del="${i}" title="移除">✕</button></div>`).join('');
+  $('#ref-count').textContent = state.referenceImages.length
+    ? `已加 ${state.referenceImages.length} 张 · 写提示词、预览图、视频都会借鉴其风格`
+    : '可选，最多 6 张 · 只借鉴色调/风格，不原样搬进视频';
+}
+$('#ref-grid').addEventListener('click', e => {
+  const i = e.target.closest('[data-ref-del]')?.dataset.refDel;
+  if (i === undefined) return;
+  state.referenceImages.splice(Number(i), 1);
+  renderRefs();
+});
+$('#ref-input').addEventListener('change', async e => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  for (const file of files) {
+    if (state.referenceImages.length >= 6) { toast('参考图最多 6 张', true); break; }
+    try { state.referenceImages.push({ name: file.name, url: await compressImage(file) }); }
+    catch { toast(`「${file.name}」读取失败`, true); }
+  }
+  renderRefs();
+});
+// 本地图压缩到最长边 1536 再转 data URL，避免请求体过大
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objUrl);
+      const scale = Math.min(1, 1536 / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/jpeg', 0.86));
+    };
+    img.onerror = reject;
+    img.src = objUrl;
+  });
+}
+// 预览图可能是公网链接，部分平台只收 Base64：统一转成 data URL
+async function ensureDataUrl(url) {
+  if (!url || url.startsWith('data:')) return url;
+  if (isTauri()) {
+    try { return await window.__TAURI__.core.invoke('fetch_base64', { url }); }
+    catch { return url; }
+  }
+  try {
+    const blob = await (await fetch(url)).blob();
+    return await new Promise(res => {
+      const r = new FileReader();
+      r.onload = () => res(r.result);
+      r.onerror = () => res(url);
+      r.readAsDataURL(blob);
+    });
+  } catch { return url; }
+}
+
+// ---------- 长视频拆段 ----------
+function segmentCount() { return state.videoMode === 'single' ? 1 : Number(state.videoMode) / 10; }
+function collectSegments() {
+  const areas = $$('#segment-list textarea');
+  if (areas.length) state.segments = areas.map(a => a.value.trim());
+  return state.segments;
+}
+function renderSegments() {
+  $('#segment-list').innerHTML = state.segments.map((text, i) => `
+    <div class="segment-card">
+      <h4>第 ${i + 1} 段${i > 0 ? '（承接上一段尾帧）' : ''}</h4>
+      <textarea rows="5">${escapeHtml(text)}</textarea>
+    </div>`).join('');
+}
+async function splitSegments() {
+  const prompt = $('#prompt').value.trim();
+  if (!prompt) return toast('先写好提示词再拆分', true);
+  const n = segmentCount();
+  const btn = $('#split-btn');
+  btn.disabled = true; btn.textContent = '拆分中…';
+  try {
+    const adapter = adapterOf('text');
+    const { text } = await adapter.generateText(cfgOf('text'), buildSplitMessages({ prompt, segments: n }));
+    state.segments = parseSegments(text, n, prompt);
+    renderSegments();
+    $('#segment-status').textContent = `已拆成 ${n} 段，可逐段修改`;
+  } catch (e) {
+    state.segments = parseSegments('', n, prompt);
+    renderSegments();
+    $('#segment-status').textContent = 'AI 拆分失败，已用原提示词加承接说明兜底，可手动改';
+  } finally { btn.disabled = false; btn.textContent = '拆分提示词'; }
+}
+$('#split-btn').addEventListener('click', splitSegments);
+
+// 抽视频尾帧作下一段首帧（尾帧接力）
+function extractTailFrame(src) {
+  return new Promise(resolve => {
+    if (!src) return resolve(null);
+    const video = document.createElement('video');
+    video.muted = true; video.playsInline = true; video.crossOrigin = 'anonymous';
+    const timer = setTimeout(() => resolve(null), 15000);
+    video.onloadedmetadata = () => {
+      video.currentTime = Math.max(0, (video.duration || 1) - 0.12);
+    };
+    video.onseeked = () => {
+      clearTimeout(timer);
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+        canvas.getContext('2d').drawImage(video, 0, 0);
+        resolve(canvas.toDataURL('image/jpeg', 0.88));
+      } catch { resolve(null); }
+    };
+    video.onerror = () => { clearTimeout(timer); resolve(null); };
+    video.src = src;
+  });
+}
+
+async function generateOneVideo({ prompt, duration, firstFrame = null, referenceImages = [], onProgress }) {
+  const adapter = adapterOf('video');
+  const task = await adapter.createVideo(cfgOf('video'), {
+    prompt, aspect: state.aspect, duration, firstFrame, referenceImages,
+  });
+  state.videoTask = task;
+  let result = task.videoUrl || task.demo ? { status: 'succeeded', progress: 100, videoUrl: task.videoUrl, demo: task.demo } : null;
+  while (!result && state.polling) {
+    await new Promise(r => setTimeout(r, 4000));
+    if (!state.polling) break;
+    result = await adapter.pollVideo(cfgOf('video'), task);
+    onProgress?.(result.progress ?? 50, result.status === 'succeeded' ? '完成' : '生成中，耐心等一下…');
+    if (result.status === 'failed') throw new Error(result.error || '视频生成失败，请重试');
+    if (result.status !== 'succeeded') result = null;
+  }
+  if (!state.polling) return { cancelled: true };
+  let localPath = null;
+  if (result.videoUrl && !result.videoUrl.startsWith('data:') && isTauri()) {
+    try {
+      onProgress?.(95, '保存成片到本地…');
+      localPath = await window.__TAURI__.core.invoke('download_media', {
+        url: result.videoUrl, filename: `mixframe-${Date.now()}.mp4`,
+      });
+    } catch { toast('成片保存到本地失败，历史里先保留链接'); }
+  }
+  const playSrc = localPath ? window.__TAURI__.core.convertFileSrc(localPath) : result.videoUrl;
+  return { videoUrl: result.videoUrl, localPath, playSrc, demo: result.demo };
+}
+
+function renderSegmentResults() {
+  $('#segment-results').innerHTML = state.segmentResults.map((r, i) => `
+    <div class="segment-result">
+      <h4>第 ${i + 1} 段</h4>
+      ${r.playSrc ? `<video src="${r.playSrc}" controls playsinline></video>
+      <div class="row"><a href="${r.playSrc}" download="mixframe-第${i + 1}段.mp4">下载这一段</a></div>`
+        : '<p class="hint">演示占位段</p>'}
+    </div>`).join('');
+  $('#stitch-row').classList.toggle('hidden',
+    !(state.segmentResults.length >= 2 && state.segmentResults.every(r => r.playSrc)));
+}
 
 $('#gen-video').addEventListener('click', async () => {
   const adapter = adapterOf('video');
-  const duration = Number($('#duration').value) || 5;
-  const estimate = adapter.estimateCost?.(cfgOf('video'), { duration });
+  const long = state.videoMode !== 'single';
+  const duration = long ? 10 : (Number($('#duration').value) || 5);
+  const totalDuration = long ? Number(state.videoMode) : duration;
+  const estimate = adapter.estimateCost?.(cfgOf('video'), { duration: totalDuration });
   if (!checkBudget(estimate)) return;
+  if (long && collectSegments().length !== segmentCount()) await splitSegments();
+  const prompts = long ? collectSegments() : [$('#prompt').value];
   const btn = $('#gen-video');
   btn.disabled = true;
   $('#cancel-video').classList.remove('hidden');
   const bar = $('#video-progress');
   bar.classList.remove('hidden');
-  setProgress(5, '提交任务…');
   state.polling = true;
+  state.segmentResults = [];
+  renderSegmentResults();
+  $('#video-result').innerHTML = '';
+  $('#stitch-result').innerHTML = '';
   try {
-    const task = await adapter.createVideo(cfgOf('video'), {
-      prompt: $('#prompt').value, aspect: state.aspect, duration,
-    });
-    state.videoTask = task;
-    let result;
-    while (state.polling) {
-      await new Promise(r => setTimeout(r, 4000));
-      if (!state.polling) break;
-      result = await adapter.pollVideo(cfgOf('video'), task);
-      setProgress(result.progress ?? 50, result.status === 'succeeded' ? '完成' : '生成中，耐心等一下…');
-      if (result.status === 'succeeded') break;
-      if (result.status === 'failed') throw new Error(result.error || '视频生成失败，请重试');
-    }
-    if (!state.polling) { toast('已取消等待（平台任务可能仍在跑并计费）'); return; }
-    recordCost('video', estimate, `视频 ${duration} 秒`);
-    if (result.videoUrl) {
-      let localPath = null;
-      if (isTauri()) {
-        try {
-          setProgress(95, '保存成片到本地…');
-          localPath = await window.__TAURI__.core.invoke('download_media', {
-            url: result.videoUrl, filename: `mixframe-${Date.now()}.mp4`,
-          });
-        } catch (e) { toast('成片保存到本地失败，历史里先保留链接'); }
+    let firstFrame = state.firstFrame
+      ? { url: await ensureDataUrl(state.firstFrame) } : null;
+    for (let i = 0; i < prompts.length; i++) {
+      const segProgress = (pct, label) => setProgress(
+        (i + pct / 100) / prompts.length * 100,
+        prompts.length > 1 ? `第 ${i + 1}/${prompts.length} 段 · ${label}` : label);
+      segProgress(5, '提交任务…');
+      const result = await generateOneVideo({
+        prompt: prompts[i], duration,
+        firstFrame,
+        referenceImages: firstFrame ? [] : state.referenceImages,
+        onProgress: segProgress,
+      });
+      if (result.cancelled) { toast('已取消等待（平台任务可能仍在跑并计费）'); return; }
+      state.segmentResults.push(result);
+      renderSegmentResults();
+      if (i < prompts.length - 1) {
+        setProgress((i + 1) / prompts.length * 100, '抽取尾帧，准备下一段…');
+        const tail = await extractTailFrame(result.playSrc);
+        firstFrame = tail ? { url: tail } : null;
+        if (!tail) toast('尾帧抽取失败，下一段将用参考图/文字继续，连贯性可能打折', true);
       }
-      const playSrc = localPath ? window.__TAURI__.core.convertFileSrc(localPath) : result.videoUrl;
-      $('#video-result').innerHTML = `<video src="${playSrc}" controls playsinline></video>`;
-      saveToHistory({ videoUrl: result.videoUrl, localPath });
-    } else if (result.demo) {
-      renderDemoVideo(result.demo);
-      saveToHistory({ videoUrl: null, demoVideo: true });
     }
-    toast('视频生成好了');
+    recordCost('video', estimate, long ? `长视频 ${totalDuration} 秒（${prompts.length} 段）` : `视频 ${duration} 秒`);
+    const last = state.segmentResults[state.segmentResults.length - 1];
+    if (!long && last?.playSrc) {
+      $('#video-result').innerHTML = `<video src="${last.playSrc}" controls playsinline></video>`;
+    } else if (last?.demo) {
+      renderDemoVideo(last.demo);
+    }
+    saveToHistory({
+      videoUrl: last?.videoUrl || null, localPath: last?.localPath || null,
+      demoVideo: !!last?.demo,
+      segments: state.segmentResults.map(r => ({ videoUrl: r.videoUrl, localPath: r.localPath })),
+      segmentPrompts: prompts, referenceCount: state.referenceImages.length,
+    });
+    toast(long ? `长视频 ${prompts.length} 段都生成好了` : '视频生成好了');
   } catch (e) { fail(e); }
   finally {
     state.polling = false;
@@ -209,6 +422,119 @@ $('#gen-video').addEventListener('click', async () => {
     setTimeout(() => bar.classList.add('hidden'), 800);
   }
 });
+
+// ---------- 长视频拼接（软件内合成 WebM，含声音尽力而为） ----------
+$('#stitch-btn').addEventListener('click', async () => {
+  const btn = $('#stitch-btn');
+  const status = $('#stitch-status');
+  btn.disabled = true;
+  try {
+    const blob = await stitchSegments(state.segmentResults.map(r => r.playSrc), pct => {
+      status.textContent = `拼接中 ${Math.round(pct)}%（实时合成，请勿切走）…`;
+    });
+    const url = URL.createObjectURL(blob);
+    let savedNote = '';
+    if (isTauri()) {
+      try {
+        const b64 = await blobToBase64(blob);
+        const path = await window.__TAURI__.core.invoke('save_media_base64', {
+          filename: `mixframe-long-${Date.now()}.webm`, data: b64,
+        });
+        savedNote = `已存本地：${path}`;
+      } catch { savedNote = '存本地失败，可点下载保存'; }
+    }
+    $('#stitch-result').innerHTML = `
+      <video src="${url}" controls playsinline></video>
+      <div class="row"><a href="${url}" download="mixframe-长视频.webm">下载拼接成片</a>
+      <span class="hint">${escapeHtml(savedNote)}</span></div>`;
+    status.textContent = '拼接完成';
+    saveToHistory({ stitched: true });
+  } catch (e) {
+    status.textContent = '';
+    fail(new Error(`拼接失败：${e.message}。分段视频都在上面，可逐段下载后用剪辑软件拼。`));
+  } finally { btn.disabled = false; }
+});
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] || '');
+    r.onerror = reject;
+    r.readAsDataURL(blob);
+  });
+}
+async function stitchSegments(sources, onProgress) {
+  const first = await loadVideoMeta(sources[0]);
+  const canvas = document.createElement('canvas');
+  canvas.width = first.videoWidth || 1280;
+  canvas.height = first.videoHeight || 720;
+  const ctx = canvas.getContext('2d');
+  const stream = canvas.captureStream(30);
+  let audioCtx = null, audioDest = null;
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    audioDest = audioCtx.createMediaStreamDestination();
+    for (const t of audioDest.stream.getAudioTracks()) stream.addTrack(t);
+  } catch { /* 无声拼接 */ }
+  const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
+    .find(m => window.MediaRecorder?.isTypeSupported(m));
+  if (!mime) throw new Error('当前环境不支持视频合成');
+  const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
+  const chunks = [];
+  recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  const done = new Promise(res => { recorder.onstop = res; });
+  recorder.start(500);
+  let total = 0;
+  const durations = [];
+  for (const src of sources) {
+    const v = await loadVideoMeta(src);
+    durations.push(v.duration || 10);
+    total += v.duration || 10;
+  }
+  let elapsed = 0;
+  for (let i = 0; i < sources.length; i++) {
+    await playIntoCanvas(sources[i], canvas, ctx, audioCtx, audioDest, t => {
+      onProgress?.((elapsed + t) / total * 100);
+    });
+    elapsed += durations[i];
+  }
+  recorder.stop();
+  await done;
+  if (audioCtx) audioCtx.close().catch(() => {});
+  return new Blob(chunks, { type: mime.split(';')[0] });
+}
+function loadVideoMeta(src) {
+  return new Promise((resolve, reject) => {
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.crossOrigin = 'anonymous';
+    v.onloadedmetadata = () => resolve(v);
+    v.onerror = () => reject(new Error('有一段视频读不出来'));
+    v.src = src;
+  });
+}
+function playIntoCanvas(src, canvas, ctx, audioCtx, audioDest, onTime) {
+  return new Promise((resolve, reject) => {
+    const v = document.createElement('video');
+    v.playsInline = true; v.crossOrigin = 'anonymous';
+    if (audioCtx && audioDest) {
+      try {
+        const source = audioCtx.createMediaElementSource(v);
+        source.connect(audioDest);
+      } catch { v.muted = true; }
+    } else v.muted = true;
+    let raf;
+    const draw = () => {
+      ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+      onTime?.(v.currentTime || 0);
+      if (!v.ended) raf = requestAnimationFrame(draw);
+    };
+    v.onplay = () => { audioCtx?.resume?.(); draw(); };
+    v.onended = () => { cancelAnimationFrame(raf); resolve(); };
+    v.onerror = () => reject(new Error('有一段视频播放失败'));
+    v.src = src;
+    v.play().catch(reject);
+  });
+}
+
 $('#cancel-video').addEventListener('click', () => { state.polling = false; });
 function setProgress(pct, label) {
   const bar = $('#video-progress');
@@ -242,7 +568,7 @@ function renderHistory() {
   $('#history-empty').classList.toggle('hidden', list.length > 0);
   $('#history-list').innerHTML = list.map(h => `
     <div class="history-item" data-id="${h.id}">
-      <div class="meta">${new Date(h.ts).toLocaleString('zh-CN')} · ${h.aspect || ''}${h.localPath ? ' · 视频已存本地' : h.videoUrl ? ' · 有视频' : ''}${h.demoVideo ? ' · 演示视频' : ''}</div>
+      <div class="meta">${new Date(h.ts).toLocaleString('zh-CN')} · ${h.aspect || ''}${h.segments?.length > 1 ? ` · 长视频 ${h.segments.length} 段` : h.localPath ? ' · 视频已存本地' : h.videoUrl ? ' · 有视频' : ''}${h.referenceCount ? ` · 参考图 ${h.referenceCount} 张` : ''}${h.demoVideo ? ' · 演示视频' : ''}</div>
       <div class="idea">${escapeHtml(h.idea || '（无标题）')}</div>
       <div class="prompt-preview">${escapeHtml(h.prompt || '')}</div>
       <div class="row">
@@ -272,8 +598,19 @@ $('#history-list').addEventListener('click', e => {
     $('#prompt-area').classList.remove('hidden');
     $('#preview-area').classList.remove('hidden');
     $('#video-area').classList.remove('hidden');
-    if (item.previews?.length) $('#preview-grid').innerHTML = item.previews.map(u => `<img src="${u}" alt="预览图">`).join('');
-    if (item.videoUrl || item.localPath) $('#video-result').innerHTML = `<video src="${playableSrc(item)}" controls playsinline></video>`;
+    state.previews = item.previews || [];
+    state.firstFrame = null;
+    renderPreviews();
+    state.segmentResults = (item.segments || []).map(seg => ({
+      ...seg,
+      playSrc: seg.localPath && isTauri() ? window.__TAURI__.core.convertFileSrc(seg.localPath) : seg.videoUrl,
+    }));
+    renderSegmentResults();
+    if (item.segmentPrompts?.length > 1) {
+      state.segments = item.segmentPrompts;
+      renderSegments();
+    }
+    if ((item.videoUrl || item.localPath) && !(item.segments?.length > 1)) $('#video-result').innerHTML = `<video src="${playableSrc(item)}" controls playsinline></video>`;
     switchTab('create');
   }
 });

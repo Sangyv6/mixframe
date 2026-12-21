@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { demoAdapter } from '../src/js/adapters/demo.js';
 import { openaiCompatAdapter } from '../src/js/adapters/openai-compat.js';
 import { geminiAdapter } from '../src/js/adapters/gemini.js';
-import { buildPromptMessages } from '../src/js/prompt-template.js';
+import { buildPromptMessages, buildSplitMessages, parseSegments } from '../src/js/prompt-template.js';
 import { errorFromStatus } from '../src/js/http.js';
 
 // mock http：记录请求，按预设返回
@@ -93,4 +93,15 @@ test('Gemini 图片：画幅参数与 base64 解析', async () => {
     { apiKey: 'k', model: 'gemini-nano-banana-3' }, { prompt: 'p', count: 1, aspect: '9:16' }, http);
   assert.match(images[0].url, /^data:image\/png;base64,BBBB/);
   assert.equal(http.calls[0].body.response_format.aspect_ratio, '9:16');
+});
+
+test('长视频拆段：JSON 解析与兜底', () => {
+  const msgs = buildSplitMessages({ prompt: '完整提示词', segments: 3 });
+  assert.match(msgs[0].content, /JSON/);
+  assert.deepEqual(parseSegments('["第一段","第二段","第三段"]', 3, '原'), ['第一段', '第二段', '第三段']);
+  const fb = parseSegments('不是JSON', 2, '原提示词');
+  assert.equal(fb.length, 2);
+  assert.match(fb[1], /承接上一段/);
+  const withRefs = buildPromptMessages({ idea: '山', referenceCount: 2 });
+  assert.match(withRefs[0].content, /参考图借鉴/);
 });

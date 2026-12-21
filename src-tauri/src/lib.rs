@@ -140,11 +140,52 @@ async fn download_media(app: tauri::AppHandle, url: String, filename: String) ->
     Ok(path.to_string_lossy().to_string())
 }
 
+// ---------- 远程图片转 Base64（预览图作首帧时，部分平台只收 Base64） ----------
+#[tauri::command]
+async fn fetch_base64(url: String) -> Result<String, String> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err("图片地址不对".into());
+    }
+    let resp = reqwest::get(&url).await.map_err(|e| format!("下载图片失败：{e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("下载图片失败（状态 {}）", resp.status().as_u16()));
+    }
+    let mime = resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("image/png")
+        .split(';')
+        .next()
+        .unwrap_or("image/png")
+        .to_string();
+    let bytes = resp.bytes().await.map_err(|e| format!("下载图片失败：{e}"))?;
+    if bytes.len() > 30 * 1024 * 1024 {
+        return Err("图片太大了".into());
+    }
+    Ok(format!("data:{};base64,{}", mime, B64.encode(&bytes)))
+}
+
+// ---------- 前端合成的成片落盘（长视频拼接结果） ----------
+#[tauri::command]
+fn save_media_base64(app: tauri::AppHandle, filename: String, data: String) -> Result<String, String> {
+    let safe: String = filename.chars().filter(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_')).collect();
+    if safe.is_empty() || safe.contains("..") {
+        return Err("文件名不对".into());
+    }
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("media");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let bytes = B64.decode(data.trim()).map_err(|_| "成片数据损坏".to_string())?;
+    let path = dir.join(&safe);
+    fs::write(&path, &bytes).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![http_request, save_secrets, load_secrets, download_media]);
+        .invoke_handler(tauri::generate_handler![http_request, save_secrets, load_secrets, download_media, fetch_base64, save_media_base64]);
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {

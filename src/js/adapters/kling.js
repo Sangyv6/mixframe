@@ -3,6 +3,7 @@
 // 现行鉴权：API Key 直用 Bearer（不再 AK/SK 签 JWT）；国内域名 api-beijing.klingai.com。
 // 注意：图片创建端点官方正文未抓到，下方 IMAGE_ENDPOINT 为按新接口规律的推测，待实测校正。
 import { httpRequest, AdapterError, errorFromStatus } from '../http.js';
+import { imageUrl, imageUrls } from './image-input.js';
 
 const BASE = 'https://api-beijing.klingai.com';
 const IMAGE_ENDPOINT = `${BASE}/image-generation/kling-image-4.0`; // 待实测
@@ -45,7 +46,7 @@ export const klingAdapter = {
       { id: 'kling-4.0', label: 'Kling 4.0', durations: [3, 5, 8, 10, 15, 20, 30], aspects: ['16:9', '9:16', '1:1'] },
     ],
   },
-  capabilities: { referenceImage: true, referenceImageNote: '官方支持参考图，本地图直传方式待实测，软件入口第二步开放' },
+  capabilities: { referenceImage: true, firstFrame: true, referenceImageNote: '首帧走图生视频、全能参考走 omni 接口；本地图直传与端点待实测' },
 
   async testConnection(cfg, http = httpRequest) {
     // 无轻量探活接口：查一个不存在的任务，401 说明 Key 不对，其余说明 Key 通。
@@ -55,10 +56,12 @@ export const klingAdapter = {
   },
 
   // 图片为异步任务：创建后轮询到出图（端点待实测）。
-  async generateImages(cfg, { prompt, count = 1, aspect = '16:9' }, http = httpRequest) {
+  async generateImages(cfg, { prompt, count = 1, aspect = '16:9', referenceImages = [] }, http = httpRequest) {
+    const refs = imageUrls(referenceImages).slice(0, 10);
     const r = await http({
       method: 'POST', url: IMAGE_ENDPOINT, headers: headers(cfg),
-      body: { prompt, n: count, settings: { aspect_ratio: aspect, resolution: '2K' } },
+      body: { prompt, n: count, settings: { aspect_ratio: aspect, resolution: '2K' },
+        ...(refs.length ? { image: refs[0], images: refs } : {}) },
     });
     check(r);
     const taskId = r.json?.data?.id;
@@ -80,14 +83,37 @@ export const klingAdapter = {
     throw new AdapterError('timeout', '可灵图片生成超时，请稍后重试');
   },
 
-  async createVideo(cfg, { prompt, aspect, duration }, http = httpRequest) {
-    const r = await http({
-      method: 'POST', url: `${BASE}/text-to-video/${cfg.model}`, headers: headers(cfg),
-      body: {
-        prompt,
+  async createVideo(cfg, { prompt, aspect, duration, referenceImages = [], firstFrame = null }, http = httpRequest) {
+    const refs = imageUrls(referenceImages).slice(0, 10);
+    let endpoint = `${BASE}/text-to-video/${cfg.model}`;
+    let body = {
+      prompt,
+      settings: { duration, resolution: '720p', aspect_ratio: aspect },
+      options: { watermark_info: { enabled: false } },
+    };
+    if (firstFrame) {
+      endpoint = `${BASE}/image-to-video/${cfg.model}`;
+      body = {
+        contents: [
+          { type: 'prompt', text: prompt },
+          { type: 'first_frame', url: imageUrl(firstFrame), id: 'start' },
+        ],
         settings: { duration, resolution: '720p', aspect_ratio: aspect },
         options: { watermark_info: { enabled: false } },
-      },
+      };
+    } else if (refs.length) {
+      endpoint = `${BASE}/omni-video/${cfg.model}`;
+      body = {
+        contents: [
+          { type: 'prompt', text: prompt },
+          ...refs.map((url, i) => ({ type: 'refer_image', url, id: `ref${i + 1}` })),
+        ],
+        settings: { duration, resolution: '720p', aspect_ratio: aspect },
+        options: { watermark_info: { enabled: false } },
+      };
+    }
+    const r = await http({
+      method: 'POST', url: endpoint, headers: headers(cfg), body,
     });
     check(r);
     const taskId = r.json?.data?.id;

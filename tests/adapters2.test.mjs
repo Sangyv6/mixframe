@@ -149,3 +149,54 @@ test('DeepSeek：402 余额中文提示，费用预估为正', async () => {
   const est = deepseekAdapter.estimateCost({ model: 'deepseek-flash' }, { inputChars: 800, outputChars: 1200 });
   assert.ok(est.amount > 0 && est.note.includes('DeepSeek'));
 });
+
+test('参考图/首帧：火山、百炼、MiniMax、可灵请求构造', async () => {
+  const ref = [{ url: 'data:image/jpeg;base64,AAAA' }];
+  const first = { url: 'https://x/first.jpg' };
+
+  let http = mockHttp([{ status: 200, json: { id: 't' } }]);
+  await volcengineAdapter.createVideo({ apiKey: 'k', model: 'm' },
+    { prompt: 'p', aspect: '16:9', duration: 10, firstFrame: first }, http);
+  assert.equal(http.calls[0].body.content[1].role, 'first_frame');
+  assert.equal(http.calls[0].body.ratio, 'adaptive');
+
+  http = mockHttp([{ status: 200, json: { id: 't' } }]);
+  await volcengineAdapter.createVideo({ apiKey: 'k', model: 'm' },
+    { prompt: 'p', aspect: '16:9', duration: 10, referenceImages: ref }, http);
+  assert.equal(http.calls[0].body.content[1].role, 'reference_image');
+
+  http = mockHttp([{ status: 200, json: { output: { task_id: 't' } } }]);
+  await bailianAdapter.createVideo({ apiKey: 'k', model: 'wan3.0-video' },
+    { prompt: 'p', aspect: '9:16', duration: 10, referenceImages: ref }, http);
+  assert.equal(http.calls[0].body.input.media[0].type, 'reference_image');
+
+  http = mockHttp([{ status: 200, json: { task_id: 't', base_resp: { status_code: 0 } } }]);
+  await minimaxAdapter.createVideo({ apiKey: 'k', model: 'MiniMax-H3' },
+    { prompt: 'p', aspect: '16:9', duration: 10, firstFrame: first }, http);
+  assert.equal(http.calls[0].body.content[1].role, 'first_frame');
+
+  http = mockHttp([{ status: 200, json: { code: 0, data: { id: 't' } } }]);
+  await klingAdapter.createVideo({ apiKey: 'k', model: 'kling-4.0' },
+    { prompt: 'p', aspect: '16:9', duration: 10, firstFrame: first }, http);
+  assert.match(http.calls[0].url, /image-to-video\/kling-4\.0$/);
+  assert.equal(http.calls[0].body.contents[1].type, 'first_frame');
+
+  http = mockHttp([{ status: 200, json: { code: 0, data: { id: 't' } } }]);
+  await klingAdapter.createVideo({ apiKey: 'k', model: 'kling-4.0' },
+    { prompt: 'p', aspect: '16:9', duration: 10, referenceImages: ref }, http);
+  assert.match(http.calls[0].url, /omni-video\/kling-4\.0$/);
+});
+
+test('参考图：预览图生成带参考图（火山/MiniMax编辑接口）', async () => {
+  const ref = [{ url: 'data:image/jpeg;base64,AAAA' }];
+  let http = mockHttp([{ status: 200, json: { data: [{ url: 'https://x/1.png' }] } }]);
+  await volcengineAdapter.generateImages({ apiKey: 'k', model: 'm' },
+    { prompt: 'p', count: 1, aspect: '16:9', referenceImages: ref }, http);
+  assert.equal(http.calls[0].body.image, 'data:image/jpeg;base64,AAAA');
+
+  http = mockHttp([{ status: 200, json: { data: [{ url: 'https://x/1.png' }], base_resp: { status_code: 0 } } }]);
+  await minimaxAdapter.generateImages({ apiKey: 'k', model: 'MiniMax-H3-Image' },
+    { prompt: 'p', count: 1, aspect: '16:9', referenceImages: ref }, http);
+  assert.match(http.calls[0].url, /images\/edits$/);
+  assert.equal(http.calls[0].body.images[0].image_url, 'data:image/jpeg;base64,AAAA');
+});

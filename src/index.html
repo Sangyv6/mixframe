@@ -8,7 +8,10 @@
 </head>
 <body>
 <header>
-  <div class="brand">MixFrame <span>影搭</span></div>
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><svg viewBox="0 0 64 64"><rect x="2" y="2" width="60" height="60" rx="16" fill="#101a33"/><path d="M18 46V20l14 16 14-16v26" fill="none" stroke="url(#lg)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="lg" x1="0" y1="0" x2="64" y2="64"><stop stop-color="#2dd4bf"/><stop offset=".55" stop-color="#818cf8"/><stop offset="1" stop-color="#f472b6"/></linearGradient></defs></svg></span>
+    <span class="brand-text">MixFrame <em>影搭</em><small>AI 视频混搭</small></span>
+  </div>
   <nav id="tabs">
     <button data-tab="create" class="active">创作</button>
     <button data-tab="history">历史</button>
@@ -22,32 +25,47 @@
   <section id="tab-create" class="tab active">
     <div id="demo-banner" class="banner hidden">演示模式：生成的是占位内容。到「设置」填入自己的 API Key 后即可真实生成。</div>
 
-    <label class="field-label">大概内容</label>
-    <textarea id="idea" rows="3" placeholder="比如：雨夜空山古寺，一盏灯亮着，镜头慢慢推近"></textarea>
+    <div class="card hero">
+      <h1>把想法，变成一段视频</h1>
+      <p class="hero-sub">写大概内容 → AI 扩写提示词 → 看预览图 → 生成视频。三个环节可各用一家平台。</p>
+      <label class="field-label" for="idea">大概内容</label>
+      <textarea id="idea" rows="3" placeholder="比如：雨夜空山古寺，一盏灯亮着，镜头慢慢推近"></textarea>
 
-    <div class="row">
-      <div class="seg" id="tier-seg">
-        <button data-v="brief">简略</button>
-        <button data-v="standard" class="active">标准</button>
-        <button data-v="detailed">详细</button>
+      <div class="ref-block">
+        <div class="ref-head">
+          <span class="field-label inline">参考图</span>
+          <span class="hint" id="ref-count">可选，最多 6 张 · 只借鉴色调/风格，不原样搬进视频</span>
+        </div>
+        <div id="ref-grid" class="ref-grid"></div>
+        <label class="ref-add" for="ref-input">＋ 添加参考图</label>
+        <input id="ref-input" type="file" accept="image/*" multiple hidden>
       </div>
-      <div class="seg" id="aspect-seg">
-        <button data-v="16:9" class="active">16:9</button>
-        <button data-v="9:16">9:16</button>
-        <button data-v="1:1">1:1</button>
+
+      <div class="row options-row">
+        <div>
+          <span class="mini-label">提示词详细度</span>
+          <div class="seg" id="tier-seg">
+            <button data-v="brief">简略</button>
+            <button data-v="standard" class="active">标准</button>
+            <button data-v="detailed">详细</button>
+          </div>
+        </div>
+        <div>
+          <span class="mini-label">画幅</span>
+          <div class="seg" id="aspect-seg">
+            <button data-v="16:9" class="active">16:9 横屏</button>
+            <button data-v="9:16">9:16 竖屏</button>
+            <button data-v="1:1">1:1</button>
+          </div>
+        </div>
       </div>
+
+      <button id="write-prompt" class="primary big">✦ 写提示词</button>
+      <div class="estimate" id="prompt-estimate"></div>
     </div>
 
-    <div class="ref-row">
-      <button id="ref-btn" class="ghost" disabled>＋ 参考图（后期适配，暂未开放）</button>
-      <span class="hint">参考图只借鉴色调/风格，不会原样搬进视频</span>
-    </div>
-
-    <button id="write-prompt" class="primary big">写提示词</button>
-    <div class="estimate" id="prompt-estimate"></div>
-
-    <div id="prompt-area" class="hidden">
-      <label class="field-label">提示词（可直接改）</label>
+    <div id="prompt-area" class="card step hidden">
+      <div class="step-head"><span class="step-no">1</span><h2>提示词</h2><span class="hint">可直接改</span></div>
       <textarea id="prompt" rows="10"></textarea>
       <div class="row">
         <input id="revise-input" type="text" placeholder="修改意见，比如：更清冷一点，运镜再慢些">
@@ -56,8 +74,8 @@
       <div id="versions" class="versions"></div>
     </div>
 
-    <div id="preview-area" class="hidden">
-      <label class="field-label">预览图（可选，先看风格色调）</label>
+    <div id="preview-area" class="card step hidden">
+      <div class="step-head"><span class="step-no">2</span><h2>预览图</h2><span class="hint">可选，先看风格色调</span></div>
       <div class="row">
         <div class="seg" id="preview-count">
           <button data-v="1" class="active">1 张</button>
@@ -69,19 +87,47 @@
         <button id="gen-preview">生成预览图</button>
       </div>
       <div class="estimate" id="preview-estimate"></div>
+      <p class="hint hidden" id="first-frame-note">点任意一张预览图下方的「设为首帧」，视频就会从这张图开始生成；再点一次取消。</p>
       <div id="preview-grid" class="grid"></div>
     </div>
 
-    <div id="video-area" class="hidden">
-      <label class="field-label">生成视频</label>
+    <div id="video-area" class="card step hidden">
+      <div class="step-head"><span class="step-no">3</span><h2>生成视频</h2></div>
+      <div class="row options-row">
+        <div>
+          <span class="mini-label">模式</span>
+          <div class="seg" id="video-mode">
+            <button data-v="single" class="active">单段</button>
+            <button data-v="20">长视频 20 秒</button>
+            <button data-v="30">长视频 30 秒</button>
+          </div>
+        </div>
+        <div id="duration-wrap">
+          <span class="mini-label">时长</span>
+          <select id="duration"></select>
+        </div>
+      </div>
+      <p class="hint hidden" id="long-note">长视频会拆成多段依次生成，后段自动承接前段尾帧；每段提示词可单独改，成片可分段下载，也可拼接成一条。</p>
+      <div id="segment-area" class="hidden">
+        <div class="row">
+          <button id="split-btn">拆分提示词</button>
+          <span class="hint" id="segment-status"></span>
+        </div>
+        <div id="segment-list"></div>
+      </div>
       <div class="row">
-        <label>时长 <select id="duration"></select></label>
-        <button id="gen-video" class="primary">生成视频</button>
+        <button id="gen-video" class="primary big-inline">生成视频</button>
         <button id="cancel-video" class="hidden">取消</button>
       </div>
       <div class="estimate" id="video-estimate"></div>
       <div id="video-progress" class="progress hidden"><div></div><span></span></div>
       <div id="video-result"></div>
+      <div id="segment-results"></div>
+      <div class="row hidden" id="stitch-row">
+        <button id="stitch-btn">拼接成一条成片</button>
+        <span class="hint" id="stitch-status"></span>
+      </div>
+      <div id="stitch-result"></div>
     </div>
   </section>
 
