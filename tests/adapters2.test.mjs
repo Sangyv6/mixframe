@@ -214,3 +214,39 @@ test('Gemini 测试连接只验 Key，模型繁忙翻中文', async () => {
     geminiAdapter.generateText({ apiKey: 'k', model: 'gemini-3.8-flash' }, [{ role: 'user', content: '你好' }], http),
     /当前太忙/);
 });
+
+test('Meta Muse：三模块请求构造与鉴权下载标记', async () => {
+  const { metaAdapter } = await import('../src/js/adapters/meta.js');
+  assert.deepEqual(metaAdapter.modules, ['text', 'image', 'video']);
+
+  let http = mockHttp([{ status: 200, json: { data: [] } }]);
+  await metaAdapter.testConnection({ apiKey: 'k' }, http);
+  assert.equal(http.calls[0].url, 'https://api.meta.ai/v1/models');
+
+  http = mockHttp([{ status: 200, json: { choices: [{ message: { content: '提示词' } }], usage: {} } }]);
+  const t = await metaAdapter.generateText({ apiKey: 'k', model: 'muse-spark-1.3' },
+    [{ role: 'user', content: '你好' }], http);
+  assert.equal(t.text, '提示词');
+  assert.match(http.calls[0].url, /chat\/completions$/);
+
+  http = mockHttp([{ status: 200, json: { data: [{ b64_json: 'AAAA' }] } }]);
+  const im = await metaAdapter.generateImages({ apiKey: 'k', model: 'muse-image-2.0' },
+    { prompt: '山', count: 1, aspect: '16:9', referenceImages: [{ url: 'data:image/jpeg;base64,BBBB' }] }, http);
+  assert.match(http.calls[0].url, /images\/edits$/);
+  assert.match(http.calls[0].body.prompt, /@Image1/);
+  assert.equal(im.images[0].url, 'data:image/png;base64,AAAA');
+
+  http = mockHttp([
+    { status: 200, json: { id: 'video_1', status: 'queued' } },
+    { status: 200, json: { id: 'video_1', status: 'completed', progress: 100 } },
+  ]);
+  const task = await metaAdapter.createVideo({ apiKey: 'k', model: 'muse-video-2.0' },
+    { prompt: 'p', aspect: '9:16', duration: 20, firstFrame: { url: 'data:image/jpeg;base64,CCCC' } }, http);
+  assert.equal(http.calls[0].body.duration, 20);
+  assert.equal(http.calls[0].body.reference_images[0].image_url, 'data:image/jpeg;base64,CCCC');
+  const done = await metaAdapter.pollVideo({ apiKey: 'k' }, task, http);
+  assert.equal(done.status, 'succeeded');
+  assert.equal(done.needsAuth, true);
+  assert.match(done.videoUrl, /videos\/video_1\/content$/);
+  assert.ok(metaAdapter.estimateCost({ model: 'muse-video-2.0' }, { duration: 10 }).amount > 5);
+});

@@ -336,9 +336,14 @@ async function generateOneVideo({ prompt, duration, firstFrame = null, reference
   if (result.videoUrl && !result.videoUrl.startsWith('data:') && isTauri()) {
     try {
       onProgress?.(95, '保存成片到本地…');
-      localPath = await window.__TAURI__.core.invoke('download_media', {
-        url: result.videoUrl, filename: `mixframe-${Date.now()}.mp4`,
-      });
+      localPath = result.needsAuth
+        ? await window.__TAURI__.core.invoke('download_media_auth', {
+            url: result.videoUrl, filename: `mixframe-${Date.now()}.mp4`,
+            apiKey: cfgOf('video').apiKey || '',
+          })
+        : await window.__TAURI__.core.invoke('download_media', {
+            url: result.videoUrl, filename: `mixframe-${Date.now()}.mp4`,
+          });
     } catch { toast('成片保存到本地失败，历史里先保留链接'); }
   }
   const playSrc = localPath ? window.__TAURI__.core.convertFileSrc(localPath) : result.videoUrl;

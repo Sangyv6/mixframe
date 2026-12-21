@@ -181,11 +181,42 @@ fn save_media_base64(app: tauri::AppHandle, filename: String, data: String) -> R
     Ok(path.to_string_lossy().to_string())
 }
 
+// ---------- 带鉴权下载成片（如 Meta Muse 视频 content 接口） ----------
+#[tauri::command]
+async fn download_media_auth(app: tauri::AppHandle, url: String, filename: String, api_key: String) -> Result<String, String> {
+    if !url.starts_with("https://") {
+        return Err("下载地址不对".into());
+    }
+    let safe: String = filename.chars().filter(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_')).collect();
+    if safe.is_empty() || safe.contains("..") {
+        return Err("文件名不对".into());
+    }
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("media");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(600))
+        .build()
+        .map_err(|e| format!("网络初始化失败：{e}"))?;
+    let resp = client
+        .get(&url)
+        .header("Authorization", format!("Bearer {api_key}"))
+        .send()
+        .await
+        .map_err(|e| format!("下载成片失败：{e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("下载成片失败（状态 {}）", resp.status().as_u16()));
+    }
+    let bytes = resp.bytes().await.map_err(|e| format!("下载成片失败：{e}"))?;
+    let path = dir.join(&safe);
+    fs::write(&path, &bytes).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![http_request, save_secrets, load_secrets, download_media, fetch_base64, save_media_base64]);
+        .invoke_handler(tauri::generate_handler![http_request, save_secrets, load_secrets, download_media, fetch_base64, save_media_base64, download_media_auth]);
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {

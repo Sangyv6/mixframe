@@ -8,9 +8,10 @@ import { deepseekAdapter } from './deepseek.js';
 import { openaiCompatAdapter } from './openai-compat.js';
 import { minimaxAdapter } from './minimax.js';
 import { klingAdapter } from './kling.js';
+import { metaAdapter } from './meta.js';
 
 export const ADAPTERS = Object.fromEntries(
-  [demoAdapter, volcengineAdapter, bailianAdapter, geminiAdapter, deepseekAdapter, openaiCompatAdapter, minimaxAdapter, klingAdapter]
+  [demoAdapter, volcengineAdapter, bailianAdapter, geminiAdapter, deepseekAdapter, metaAdapter, openaiCompatAdapter, minimaxAdapter, klingAdapter]
     .map(a => [a.id, a]),
 );
 
@@ -24,4 +25,5 @@ export const BUNDLES = [
   { provider: 'bailian', label: '阿里百炼套装' },
   { provider: 'gemini', label: 'Gemini 套装' },
   { provider: 'minimax', label: 'MiniMax 套装' },
+  { provider: 'meta', label: 'Meta Muse 套装' },
 ];
