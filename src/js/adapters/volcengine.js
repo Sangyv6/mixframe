@@ -2,6 +2,7 @@
 // 依据 docs/research-volc-bailian.md（2026-12-12 官方文档）。
 import { httpRequest, AdapterError, errorFromStatus, extractMessage } from '../http.js';
 import { imageUrl, imageUrls } from './image-input.js';
+import { fetchModelIds, filterModels } from './model-list.js';
 
 const BASE = 'https://ark.cn-beijing.volces.com/api/v3';
 
@@ -62,6 +63,10 @@ export const volcengineAdapter = {
     });
     check(r);
     return { ok: true, message: '连接成功' };
+  },
+
+  async listModels(cfg, module, http = httpRequest) {
+    return filterModels(await fetchModelIds(http, `${BASE}/models`, headers(cfg), check), module);
   },
 
   async generateText(cfg, messages, http = httpRequest) {

@@ -5,6 +5,7 @@
 // 图片用 Nano Banana 系列。响应统一解析 steps[]（精确结构待实测，解析做了多路兜底）。
 import { httpRequest, AdapterError, errorFromStatus, looksLikeBalance } from '../http.js';
 import { geminiImageBlock } from './image-input.js';
+import { filterModels } from './model-list.js';
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 
@@ -76,6 +77,18 @@ export const geminiAdapter = {
     }
     check(r);
     return { ok: true, message: '连接成功，Key 可用' };
+  },
+
+  async listModels(cfg, module, http = httpRequest) {
+    const r = await http({
+      method: 'GET', url: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',
+      headers: headers(cfg),
+    });
+    check(r);
+    const ids = (r.json?.models || [])
+      .map(m => (m.name || '').replace(/^models\//, ''))
+      .filter(Boolean);
+    return filterModels(ids, module);
   },
 
   async generateText(cfg, messages, http = httpRequest) {

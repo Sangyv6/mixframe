@@ -9,6 +9,7 @@
 // 需单独开通并绑卡按量付费，且有地区限制。
 import { httpRequest, AdapterError, errorFromStatus } from '../http.js';
 import { imageUrl, imageUrls } from './image-input.js';
+import { fetchModelIds, filterModels } from './model-list.js';
 
 const BASE = 'https://api.meta.ai/v1';
 const SIZES = { '16:9': '1280x720', '9:16': '720x1280', '1:1': '1024x1024' };
@@ -65,6 +66,10 @@ export const metaAdapter = {
     const r = await http({ method: 'GET', url: `${BASE}/models`, headers: headers(cfg) });
     check(r);
     return { ok: true, message: '连接成功，Key 可用' };
+  },
+
+  async listModels(cfg, module, http = httpRequest) {
+    return filterModels(await fetchModelIds(http, `${BASE}/models`, headers(cfg), check), module);
   },
 
   async generateText(cfg, messages, http = httpRequest) {

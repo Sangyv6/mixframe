@@ -3,6 +3,7 @@
 // 须用按量付费 API Key（sk-api- 开头），M Plan 订阅 Key 可能调不了视频。
 import { httpRequest, AdapterError, errorFromStatus, extractMessage } from '../http.js';
 import { imageUrl, imageUrls } from './image-input.js';
+import { fetchModelIds, filterModels } from './model-list.js';
 
 const BASE = 'https://api.minimax.cn';
 
@@ -60,6 +61,10 @@ export const minimaxAdapter = {
     });
     check(r);
     return { ok: true, message: '连接成功' };
+  },
+
+  async listModels(cfg, module, http = httpRequest) {
+    return filterModels(await fetchModelIds(http, `${BASE}/v1/models`, headers(cfg), check), module);
   },
 
   async generateText(cfg, messages, http = httpRequest) {

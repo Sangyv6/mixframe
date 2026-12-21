@@ -1,6 +1,7 @@
 // OpenAI 兼容通用适配器（仅提示词模块）：用户填接口地址 + Key + 模型名。
 // 覆盖 Kimi、OpenAI 及各类兼容中转服务（DeepSeek 已有独立适配器）。
 import { httpRequest, AdapterError, errorFromStatus } from '../http.js';
+import { fetchModelIds, filterModels } from './model-list.js';
 
 export const PRESETS = [
   { id: 'kimi', label: 'Kimi（月之暗面）', baseUrl: 'https://api.moonshot.cn/v1', model: 'kimi-k3' },
@@ -42,6 +43,13 @@ export const openaiCompatAdapter = {
     });
     if (r.status >= 400) throw errorFromStatus(r.status, r, '该平台');
     return { ok: true, message: '连接成功' };
+  },
+
+  async listModels(cfg, module, http = httpRequest) {
+    const base = (cfg.baseUrl || '').replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
+    if (!base) throw new AdapterError('bad_request', '请先填写接口地址再查询模型');
+    const check = r => { if (r.status >= 400) throw errorFromStatus(r.status, r, '该平台'); };
+    return filterModels(await fetchModelIds(http, `${base}/models`, headers(cfg), check), module);
   },
 
   async generateText(cfg, messages, http = httpRequest) {

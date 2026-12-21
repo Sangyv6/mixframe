@@ -4,6 +4,7 @@
 // 模型 deepseek-flash（现由 V4.1-Flash 服务）/ deepseek-v4-pro。
 // 思考模式默认开启：flash 写提示词关思考求快和便宜，v4-pro 开思考（high）求质量。
 import { httpRequest, AdapterError, errorFromStatus } from '../http.js';
+import { fetchModelIds, filterModels } from './model-list.js';
 
 const BASE = 'https://api.deepseek.com';
 
@@ -42,6 +43,10 @@ export const deepseekAdapter = {
     const r = await http({ method: 'GET', url: `${BASE}/models`, headers: headers(cfg) });
     check(r);
     return { ok: true, message: '连接成功' };
+  },
+
+  async listModels(cfg, module, http = httpRequest) {
+    return filterModels(await fetchModelIds(http, `${BASE}/models`, headers(cfg), check), module);
   },
 
   async generateText(cfg, messages, http = httpRequest) {

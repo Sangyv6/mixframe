@@ -250,3 +250,18 @@ test('Meta Muse：三模块请求构造与鉴权下载标记', async () => {
   assert.match(done.videoUrl, /videos\/video_1\/content$/);
   assert.ok(metaAdapter.estimateCost({ model: 'muse-video-2.0' }, { duration: 10 }).amount > 5);
 });
+
+test('查询可用模型：Gemini 列表按模块过滤，新模型能选', async () => {
+  const { geminiAdapter } = await import('../src/js/adapters/gemini.js');
+  const payload = { models: [
+    { name: 'models/gemini-4.0-flash' }, { name: 'models/gemini-3.8-flash' },
+    { name: 'models/gemini-nano-banana-3' }, { name: 'models/gemini-omni-1.2-flash' },
+    { name: 'models/text-embedding-004' },
+  ] };
+  let http = mockHttp([{ status: 200, json: payload }]);
+  const text = await geminiAdapter.listModels({ apiKey: 'k' }, 'text', http);
+  assert.deepEqual(text.map(m => m.id), ['gemini-4.0-flash', 'gemini-3.8-flash']);
+  http = mockHttp([{ status: 200, json: payload }]);
+  const video = await geminiAdapter.listModels({ apiKey: 'k' }, 'video', http);
+  assert.deepEqual(video.map(m => m.id), ['gemini-omni-1.2-flash']);
+});

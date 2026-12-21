@@ -12,7 +12,7 @@ let state = {
   tier: 'standard', aspect: '16:9', previewCount: 1,
   versions: [], currentId: null, videoTask: null, polling: false,
   referenceImages: [], previews: [], firstFrame: null,
-  videoMode: 'single', segments: [], segmentResults: [],
+  videoMode: 'single', segments: [], segmentResults: [], fetchedModels: {},
 };
 
 function toast(msg, isError = false) {
@@ -651,7 +651,9 @@ function renderSettings() {
   $('#module-settings').innerHTML = ['text', 'image', 'video'].map(m => {
     const adapter = adapterOf(m);
     const providers = adaptersForModule(m);
-    const models = adapter.models[m] || [];
+    const presetModels = adapter.models[m] || [];
+    const fetched = state.fetchedModels[m] || [];
+    const models = [...presetModels, ...fetched.filter(f => !presetModels.some(p => p.id === f.id))];
     return `<div class="card module-card" data-module="${m}">
       <h3>${MODULE_LABEL[m]}<span class="badge ${adapter.verified ? 'ok' : 'warn'}">${adapter.id === 'demo' ? '演示' : adapter.verified ? '已实测' : '未实测'}</span></h3>
       ${m === 'image' ? `<label class="check"><input type="checkbox" class="m-enabled" ${config.image.enabled !== false ? 'checked' : ''}> 启用预览图（可关）</label>` : ''}
@@ -667,7 +669,7 @@ function renderSettings() {
         <option value="__custom" ${models.some(mod => mod.id === config[m].model) ? '' : 'selected'}>手动填模型名…</option></select>
       <input type="text" class="m-model-custom ${models.some(mod => mod.id === config[m].model) ? 'hidden' : ''}" placeholder="模型名" value="${escapeHtml(config[m].model || '')}">
       ${adapter.guide ? `<p class="hint">${escapeHtml(adapter.guide.steps)} <a href="${adapter.guide.url}" target="_blank" rel="noopener">打开${escapeHtml(adapter.guide.name)} ↗</a></p>` : ''}
-      ${adapter.id !== 'demo' ? `<div class="row"><button class="m-test">测试连接</button><span class="hint m-test-result"></span></div>` : ''}
+      ${adapter.id !== 'demo' ? `<div class="row"><button class="m-test">测试连接</button><button class="m-models">查询可用模型</button><span class="hint m-test-result"></span></div>` : ''}
     </div>`;
   }).join('');
   $('#demo-banner').classList.toggle('hidden', !isDemo());
@@ -704,15 +706,51 @@ $('#module-settings').addEventListener('change', async e => {
     config[m] = { ...config[m], provider: e.target.value, model: adapter.models[m]?.[0]?.id || '' };
     if (adapter.capabilities?.presets && !config[m].baseUrl) config[m].baseUrl = adapter.capabilities.presets[0].baseUrl;
     store.config = config;
+    delete state.fetchedModels[m];
     renderSettings(); refreshDurations();
+    if (keys[e.target.value]) {
+      const newCard = document.querySelector(`.module-card[data-module="${m}"]`);
+      if (newCard) queryModels(newCard);
+    }
     return;
   }
   if (e.target.classList.contains('m-model')) {
     card.querySelector('.m-model-custom').classList.toggle('hidden', e.target.value !== '__custom');
   }
   await persistModule(card);
+  if (e.target.classList.contains('m-key') && e.target.value.trim()) {
+    await queryModels(card);
+  }
 });
+async function queryModels(card) {
+  const m = card.dataset.module;
+  const adapter = adapterOf(m);
+  const out = card.querySelector('.m-test-result');
+  if (!adapter.listModels) { out.textContent = '该平台不支持查询模型'; return; }
+  if (!cfgOf(m).apiKey) { out.textContent = '先填 API Key，再查询可用模型'; return; }
+  out.textContent = '查询可用模型中…';
+  try {
+    const models = await adapter.listModels(cfgOf(m), m);
+    state.fetchedModels[m] = models;
+    const preset = adapter.models[m] || [];
+    const merged = [...preset, ...models.filter(f => !preset.some(p => p.id === f.id))];
+    const sel = card.querySelector('.m-model');
+    const current = config[m].model;
+    sel.innerHTML = merged.map(mod =>
+      `<option value="${escapeHtml(mod.id)}" ${mod.id === current ? 'selected' : ''}>${escapeHtml(mod.label)}</option>`).join('')
+      + `<option value="__custom" ${merged.some(mod => mod.id === current) ? '' : 'selected'}>手动填模型名…</option>`;
+    card.querySelector('.m-model-custom').classList.toggle('hidden', merged.some(mod => mod.id === current));
+    out.textContent = `✓ 查到 ${models.length} 个可用模型，已加入下拉框`;
+  } catch (err) { out.textContent = '✗ ' + err.message; }
+}
+
 $('#module-settings').addEventListener('click', async e => {
+  if (e.target.classList.contains('m-models')) {
+    const card = e.target.closest('.module-card');
+    await persistModule(card);
+    await queryModels(card);
+    return;
+  }
   if (!e.target.classList.contains('m-test')) return;
   const card = e.target.closest('.module-card');
   const m = card.dataset.module;

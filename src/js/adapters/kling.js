@@ -56,6 +56,10 @@ export const klingAdapter = {
   },
 
   // 图片为异步任务：创建后轮询到出图（端点待实测）。
+  async listModels() {
+    throw new AdapterError('bad_request', '可灵没有公开的模型列表接口，请用预设模型或手动填模型名');
+  },
+
   async generateImages(cfg, { prompt, count = 1, aspect = '16:9', referenceImages = [] }, http = httpRequest) {
     const refs = imageUrls(referenceImages).slice(0, 10);
     const r = await http({

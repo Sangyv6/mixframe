@@ -4,6 +4,7 @@
 // 用户填了业务空间 ID 时改走专属域名。
 import { httpRequest, AdapterError, errorFromStatus, extractMessage } from '../http.js';
 import { imageUrl, imageUrls } from './image-input.js';
+import { fetchModelIds, filterModels } from './model-list.js';
 
 function hosts(cfg) {
   const ws = (cfg.workspaceId || '').trim();
@@ -78,6 +79,10 @@ export const bailianAdapter = {
     });
     check(r);
     return { ok: true, message: '连接成功' };
+  },
+
+  async listModels(cfg, module, http = httpRequest) {
+    return filterModels(await fetchModelIds(http, `${hosts(cfg).compat}/models`, headers(cfg), check), module);
   },
 
   async generateText(cfg, messages, http = httpRequest) {
