@@ -1,6 +1,6 @@
 [package]
 name = "mixframe"
-version = "0.2.0"
+version = "0.2.1"
 description = "MixFrame·影搭 — BYOK AI 视频生成"
 edition = "2021"
 

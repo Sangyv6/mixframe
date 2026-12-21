@@ -67,13 +67,16 @@ function enhanceVideo(v) {
     </select>
     <button class="p-full" title="全屏">⛶</button>`;
   wrap.appendChild(bar);
+  const shield = document.createElement('div');
+  shield.className = 'player-shield';
+  wrap.appendChild(shield);
   const playBtn = bar.querySelector('.p-play');
   const seek = bar.querySelector('.p-seek');
   const time = bar.querySelector('.p-time');
   let seeking = false;
   const toggle = () => { v.paused ? v.play() : v.pause(); };
   playBtn.addEventListener('click', toggle);
-  v.addEventListener('click', toggle);
+  shield.addEventListener('click', toggle);
   v.addEventListener('play', () => {
     playBtn.textContent = '⏸';
     $$('video').forEach(o => { if (o !== v && !o.paused) o.pause(); });
@@ -966,7 +969,22 @@ $('#import-file').addEventListener('change', async e => {
   e.target.value = '';
 });
 
-// ---------- 更新检查 ----------
+// ---------- 版本与更新检查 ----------
+let appVersion = '0.2.1';
+(async () => {
+  try {
+    const v = await window.__TAURI__?.app?.getVersion?.();
+    if (v) appVersion = v;
+  } catch {}
+  const el = $('#app-version');
+  if (el) el.textContent = 'v' + appVersion;
+})();
+function versionGt(a, b) {
+  const pa = a.replace(/^v/, '').split('.').map(Number);
+  const pb = b.replace(/^v/, '').split('.').map(Number);
+  for (let i = 0; i < 3; i++) { if ((pa[i]||0) !== (pb[i]||0)) return (pa[i]||0) > (pb[i]||0); }
+  return false;
+}
 $('#check-update').addEventListener('click', async () => {
   const note = $('#update-note');
   note.textContent = '检查中…';
@@ -983,7 +1001,8 @@ $('#check-update').addEventListener('click', async () => {
     const r = await fetch('https://api.github.com/repos/Sangyv6/mixframe/releases/latest');
     if (!r.ok) throw new Error('暂时查不到更新信息');
     const j = await r.json();
-    note.innerHTML = `最新版 ${escapeHtml(j.tag_name || '')}，<a href="${j.html_url}" target="_blank" rel="noopener">去下载 ↗</a>（安卓下载 APK 后点安装确认）`;
+    if (!versionGt(j.tag_name || 'v0', appVersion)) { note.textContent = `已是最新版 v${appVersion}`; return; }
+    note.innerHTML = `发现新版 ${escapeHtml(j.tag_name || '')}（当前 v${appVersion}），<a href="${j.html_url}" target="_blank" rel="noopener">去下载 ↗</a>（安卓下载 APK 后点安装确认）`;
   } catch (e) { note.textContent = e.message; }
 });
 

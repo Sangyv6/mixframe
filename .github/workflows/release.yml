@@ -87,11 +87,16 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm install
-      - name: 生成图标
-        run: npm run tauri icon src-tauri/icons/icon.png
       - name: 初始化安卓工程（仓库未提交 gen/android 时自动生成）
         run: |
           if [ ! -d src-tauri/gen/android ]; then npm run tauri android init; fi
+      - name: 生成图标并同步到安卓工程
+        run: |
+          npm run tauri icon src-tauri/icons/icon.png
+          if [ -d src-tauri/icons/android ]; then
+            cp -r src-tauri/icons/android/* src-tauri/gen/android/app/src/main/res/ || true
+          fi
+          ls src-tauri/gen/android/app/src/main/res/ | head -20
       - name: 配置安卓正式签名
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
