@@ -1,0 +1,47 @@
+name: Test Build (Windows)
+
+# 手动触发：构建 Windows 测试版 exe 并上传为 Actions artifact，
+# 不创建 Release、不打 tag。耄耋下载 artifact 后放到用户桌面测试。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-build-windows
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm install
+      - name: 适配器与逻辑测试（mock，不调真实 API）
+        run: npm test
+      - name: 生成图标
+        run: npm run tauri icon src-tauri/icons/icon.png
+      - name: 构建 Windows 测试版（只出 exe，不打包安装器）
+        run: npm run tauri build -- --target x86_64-pc-windows-msvc --no-bundle
+      - name: 列出构建产物
+        shell: pwsh
+        run: Get-ChildItem src-tauri/target/x86_64-pc-windows-msvc/release/*.exe | Select-Object Name,Length
+      - name: 上传测试版 exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: MixFrame-windows-test-${{ github.sha }}
+          path: |
+            src-tauri/target/x86_64-pc-windows-msvc/release/MixFrame.exe
+            src-tauri/target/x86_64-pc-windows-msvc/release/mixframe.exe
+          if-no-files-found: error
+          retention-days: 7
