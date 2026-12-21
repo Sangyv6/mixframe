@@ -265,3 +265,15 @@ test('查询可用模型：Gemini 列表按模块过滤，新模型能选', asyn
   const video = await geminiAdapter.listModels({ apiKey: 'k' }, 'video', http);
   assert.deepEqual(video.map(m => m.id), ['gemini-omni-1.2-flash']);
 });
+
+test('中转站地址只填域名自动补 /v1，没选模型测试连接先查模型', async () => {
+  const { openaiCompatAdapter, normalizeBase } = await import('../src/js/adapters/openai-compat.js');
+  assert.equal(normalizeBase({ baseUrl: 'https://yiqiaoapi.com' }), 'https://yiqiaoapi.com/v1');
+  assert.equal(normalizeBase({ baseUrl: 'https://yiqiaoapi.com/v1/' }), 'https://yiqiaoapi.com/v1');
+  assert.equal(normalizeBase({ baseUrl: 'https://api.deepseek.com' }), 'https://api.deepseek.com');
+  const http = mockHttp([{ status: 200, json: { data: [{ id: 'gpt-6.2-sol' }, { id: 'gpt-6.3-astra' }] } }]);
+  const r = await openaiCompatAdapter.testConnection(
+    { apiKey: 'k', baseUrl: 'https://yiqiaoapi.com', model: '' }, http);
+  assert.equal(http.calls[0].url, 'https://yiqiaoapi.com/v1/models');
+  assert.match(r.message, /查到 2 个模型/);
+});

@@ -9,10 +9,22 @@ export const PRESETS = [
   { id: 'custom', label: '自定义地址', baseUrl: '', model: '' },
 ];
 
+// 接口地址兜底：只填域名（如 https://yiqiaoapi.com）自动补 /v1，
+// 填到 /chat/completions 也能识别。
+export function normalizeBase(cfg) {
+  let base = (cfg.baseUrl || '').trim().replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
+  if (!base) return '';
+  try {
+    const u = new URL(base);
+    // DeepSeek 官方地址不带 /v1，其余只填域名时自动补
+    if ((u.pathname === '/' || u.pathname === '') && u.hostname !== 'api.deepseek.com') base += '/v1';
+  } catch { /* 不是完整 URL 时原样返回，请求时报错 */ }
+  return base;
+}
 function endpoint(cfg) {
-  const base = (cfg.baseUrl || '').replace(/\/+$/, '');
+  const base = normalizeBase(cfg);
   if (!base) throw new AdapterError('bad_request', '请先在设置里填写接口地址（如 https://api.deepseek.com）');
-  return base.endsWith('/chat/completions') ? base : base + '/chat/completions';
+  return base + '/chat/completions';
 }
 function headers(cfg) {
   if (!cfg.apiKey) throw new AdapterError('auth', '请先在设置里填写 API Key');
@@ -37,6 +49,11 @@ export const openaiCompatAdapter = {
   capabilities: { referenceImage: true, visionText: true, customBaseUrl: true, presets: PRESETS },
 
   async testConnection(cfg, http = httpRequest) {
+    // 没选模型时先查模型列表验 Key，顺便提示去选模型，不报英文错。
+    if (!cfg.model) {
+      const models = await this.listModels(cfg, 'text', http);
+      return { ok: true, message: `连接成功，Key 可用；查到 ${models.length} 个模型，请在下拉框里选一个` };
+    }
     const r = await http({
       method: 'POST', url: endpoint(cfg), headers: headers(cfg),
       body: { model: cfg.model, messages: [{ role: 'user', content: '你好' }], max_tokens: 1 },
@@ -46,13 +63,14 @@ export const openaiCompatAdapter = {
   },
 
   async listModels(cfg, module, http = httpRequest) {
-    const base = (cfg.baseUrl || '').replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
+    const base = normalizeBase(cfg);
     if (!base) throw new AdapterError('bad_request', '请先填写接口地址再查询模型');
     const check = r => { if (r.status >= 400) throw errorFromStatus(r.status, r, '该平台'); };
     return filterModels(await fetchModelIds(http, `${base}/models`, headers(cfg), check), module);
   },
 
   async generateText(cfg, messages, http = httpRequest) {
+    if (!cfg.model) throw new AdapterError('bad_request', '还没选模型：到设置里点「查询可用模型」，选一个再写提示词');
     const r = await http({
       method: 'POST', url: endpoint(cfg), headers: headers(cfg),
       body: { model: cfg.model, messages, temperature: 0.8 },
