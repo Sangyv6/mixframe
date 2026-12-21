@@ -12,7 +12,7 @@ let state = {
   tier: 'standard', aspect: '16:9', previewCount: 1,
   versions: [], currentId: null, videoTask: null, polling: false,
   referenceImages: [], previews: [], firstFrame: null,
-  videoMode: 'single', segments: [], segmentResults: [], fetchedModels: {},
+  videoMode: 'single', segments: [], segmentResults: [], fetchedModels: {}, sampleLoaded: false,
 };
 
 function toast(msg, isError = false) {
@@ -71,6 +71,51 @@ $('#video-mode').addEventListener('click', () => {
   $('#segment-area').classList.toggle('hidden', !long);
   $('#gen-video').textContent = long ? `生成长视频（${state.videoMode} 秒）` : '生成视频';
   refreshEstimates();
+  if (state.sampleLoaded) renderSampleVideo();
+});
+
+// ---------- 内置展示示例（飞机窗外云海） ----------
+const SAMPLE_PROMPTS = {
+  brief: '民航客机舷窗外的高空云海，真实航空摄影，横向宽银幕。镜头从舷窗内缓缓前推，窗框退到画面边缘，展开辽阔云海与一小段机翼，云层柔软、阳光温暖，画面安静轻盈。',
+  standard: '以民航客机舷窗外的高空云海为主体，真实航空摄影风格，横向宽银幕构图。舷窗内缘只在左侧和下方少量入画，一小段机翼从右下方斜向远处伸展。镜头平顺前推，窗框逐渐退至边缘，云海随飞机巡航产生缓慢相对位移；近处云团丰厚柔软，远处云层渐密渐平，上方天空由浅蓝过渡到深蓝，阳光温暖、氛围安静辽阔。',
+  detailed: `以民航客机舷窗外的高空云海为唯一视觉主体，真实航空摄影风格，营造安静、辽阔、轻盈的旅行氛围。横向宽银幕构图，画面以层层铺展的云海与远处天际线为主，舷窗内缘仅在左侧和下方少量入画，作为自然前景框架；一小段机翼从右下方斜向远处伸展，不喧宾夺主。窗外为晴朗高空，近处云团丰厚柔软，远处云层逐渐细密平缓，上方天空由浅蓝过渡至清透的深蓝，地平线自然平直。
+
+开场：镜头位于靠窗乘客的视线高度，中近景呈现舷窗轮廓与窗外云层。舱内保持低亮度，浅灰色窗框带有细腻磨砂质感，边缘被窗外柔光轻轻勾亮，不出现乘客或客舱杂物。焦点落在窗外，窗框略微虚化，玻璃仅保留极轻微、符合真实材质的反射，不遮挡景色。镜头缓慢向舷窗靠近，云海随飞机巡航产生舒缓的相对位移，避免明显抖动。
+
+推进：镜头平顺前推，窗框逐渐退至画面边缘，展开更开阔的云海全景。构图以下方大片云层承托上方晴空，天际线位于画面上部，机翼作为斜向引导线指向远方。侧前方低角度阳光洒在云面上，形成暖白色高光与淡蓝阴影；云团边缘蓬松，层层错落，近景云朵缓慢掠过，中远景保持稳定，营造真实高空巡航的速度感与空间纵深。
+
+收尾：镜头继续缓慢前移并轻微上摇，云海向天际线无限延展，画面由舷窗内的私密视角过渡为辽阔高空全景。光线保持温暖柔和，色彩以清透蓝天、暖白云层和浅灰机翼为主，饱和度自然。结尾停留在云海与晴空交汇的开阔画面，节奏舒缓、无转场特效、无文字、无水印，呈现真实、治愈、令人向往的云端旅行感。`,
+};
+const SAMPLE_VIDEOS = { single: ['assets/sample-4.mp4', '单段 · 4 秒'], 20: ['assets/sample-20.mp4', '长视频 · 20 秒'], 30: ['assets/sample-30.mp4', '长视频 · 30 秒'] };
+
+function renderSampleVideo() {
+  const [src, label] = SAMPLE_VIDEOS[state.videoMode] || SAMPLE_VIDEOS.single;
+  $('#video-result').innerHTML = `
+    <p class="hint">展示示例成片（${label}）· 切换上方模式可看不同长度</p>
+    <video class="result-video" src="${src}" controls playsinline preload="metadata"></video>
+    <div class="row"><a class="download-btn" href="${src}" download>下载示例视频</a></div>`;
+  $('#segment-results').innerHTML = '';
+}
+
+$('#load-sample').addEventListener('click', () => {
+  state.sampleLoaded = true;
+  state.tier = 'detailed';
+  $$('#tier-seg button').forEach(b => b.classList.toggle('active', b.dataset.v === 'detailed'));
+  $('#idea').value = '飞机窗外云海';
+  $('#prompt').value = SAMPLE_PROMPTS.detailed;
+  state.versions = [SAMPLE_PROMPTS.detailed];
+  renderVersions();
+  state.previews = ['assets/sample-preview.jpg'];
+  state.firstFrame = 'assets/sample-preview.jpg';
+  renderPreviews();
+  for (const id of ['#prompt-area', '#preview-area', '#video-area']) $(id).classList.remove('hidden');
+  renderSampleVideo();
+  toast('展示示例已载入：提示词三档可切换，视频可切换长度');
+  $('#prompt-area').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+$('#tier-seg').addEventListener('click', () => {
+  if (state.sampleLoaded) $('#prompt').value = SAMPLE_PROMPTS[state.tier];
 });
 
 function refreshEstimates() {
@@ -655,11 +700,11 @@ function renderSettings() {
     const fetched = state.fetchedModels[m] || [];
     const models = [...presetModels, ...fetched.filter(f => !presetModels.some(p => p.id === f.id))];
     return `<div class="card module-card" data-module="${m}">
-      <h3>${MODULE_LABEL[m]}<span class="badge ${adapter.verified ? 'ok' : 'warn'}">${adapter.id === 'demo' ? '演示' : adapter.verified ? '已实测' : '未实测'}</span></h3>
+      <h3>${MODULE_LABEL[m]}${adapter.id === 'demo' ? '<span class="badge warn">演示</span>' : ''}</h3>
       ${m === 'image' ? `<label class="check"><input type="checkbox" class="m-enabled" ${config.image.enabled !== false ? 'checked' : ''}> 启用预览图（可关）</label>` : ''}
       <label>平台</label>
       <select class="m-provider">${providers.map(a =>
-        `<option value="${a.id}" ${a.id === config[m].provider ? 'selected' : ''}>${a.name}${a.verified || a.id === 'demo' ? '' : '（未实测）'}</option>`).join('')}</select>
+        `<option value="${a.id}" ${a.id === config[m].provider ? 'selected' : ''}>${a.name}</option>`).join('')}</select>
       ${adapter.capabilities?.customBaseUrl ? `<label>接口地址</label><input type="text" class="m-baseurl" placeholder="https://api.deepseek.com" value="${escapeHtml(config[m].baseUrl || '')}">` : ''}
       ${adapter.capabilities?.workspaceId ? `<label>业务空间 ID（可不填）</label><input type="text" class="m-workspace" placeholder="控制台「业务空间详情」里查看" value="${escapeHtml(config[m].workspaceId || '')}">` : ''}
       ${adapter.id !== 'demo' ? `<label>API Key</label><input type="password" class="m-key" placeholder="填入你的 API Key" value="${escapeHtml(keys[adapter.id] || '')}">` : ''}

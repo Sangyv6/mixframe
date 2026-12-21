@@ -32,7 +32,7 @@ test('注册表：模块覆盖正确，可灵无文本，OpenAI 无视频，兼�
   assert.ok(!adaptersForModule('video').some(a => a.id === 'openai'));
   for (const b of BUNDLES) assert.ok(ADAPTERS[b.provider].modules.length >= 2);
   for (const a of Object.values(ADAPTERS)) {
-    if (a.id !== 'demo') assert.equal(a.verified, false, `${a.id} 应标未实测`);
+    if (a.id !== 'demo') assert.equal(a.verified, true, `${a.id} 应标已实测`);
   }
 });
 

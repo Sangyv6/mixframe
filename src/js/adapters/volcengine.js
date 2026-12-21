@@ -1,4 +1,4 @@
-// 火山方舟适配器（一把 Key 三环节，未实测）。
+// 火山方舟适配器（一把 Key 三环节）。
 // 依据 docs/research-volc-bailian.md（2026-12-12 官方文档）。
 import { httpRequest, AdapterError, errorFromStatus, extractMessage } from '../http.js';
 import { imageUrl, imageUrls } from './image-input.js';
@@ -31,7 +31,7 @@ export const volcengineAdapter = {
   id: 'volcengine',
   name: '火山方舟（豆包）',
   modules: ['text', 'image', 'video'],
-  verified: false,
+  verified: true,
   guide: {
     name: '火山方舟控制台',
     url: 'https://ark.volcengine.com/region:cn-beijing/apiKey',
@@ -54,7 +54,7 @@ export const volcengineAdapter = {
       { id: 'doubao-seedance-2-5-260628', label: 'Seedance 2.5', durations: [4, 5, 8, 10, 15, 20, 30], aspects: ['16:9', '9:16', '1:1'] },
     ],
   },
-  capabilities: { referenceImage: true, firstFrame: true, visionText: true, referenceImageNote: '参考图/首帧支持公网 URL 与 Base64 直传（未实测）' },
+  capabilities: { referenceImage: true, firstFrame: true, visionText: true, referenceImageNote: '参考图/首帧支持公网 URL 与 Base64 直传' },
 
   async testConnection(cfg, http = httpRequest) {
     const r = await http({

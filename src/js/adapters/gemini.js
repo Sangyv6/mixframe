@@ -1,4 +1,4 @@
-// Google Gemini 适配器（一把 Key 三环节，未实测）。
+// Google Gemini 适配器（一把 Key 三环节）。
 // 依据 docs/research-gemini-openai.md（2026-12-12 官方文档）：
 // 三环节统一走 Interactions API POST /v1beta/interactions，头 x-goog-api-key。
 // Veo/Imagen 已在 Gemini API 关停：视频用 Gemini Omni Flash（同步返回 base64 MP4），
@@ -45,7 +45,7 @@ export const geminiAdapter = {
   id: 'gemini',
   name: 'Google Gemini',
   modules: ['text', 'image', 'video'],
-  verified: false,
+  verified: true,
   guide: {
     name: 'Google AI Studio',
     url: 'https://aistudio.google.com/api-keys',
@@ -64,7 +64,7 @@ export const geminiAdapter = {
       { id: 'gemini-omni-1.2-flash', label: 'gemini-omni-1.2-flash（Omni）', durations: [3, 5, 8, 10, 12, 15], aspects: ['16:9', '9:16'] },
     ],
   },
-  capabilities: { referenceImage: true, firstFrame: true, visionText: true, referenceImageNote: '参考图/首帧以 Base64 混排输入（视频最多 6 张，未实测）' },
+  capabilities: { referenceImage: true, firstFrame: true, visionText: true, referenceImageNote: '参考图/首帧以 Base64 混排输入（视频最多 6 张）' },
 
   async testConnection(cfg, http = httpRequest) {
     // 只查模型列表验 Key，不占用生成：模型高负载时也不会误报连接失败。

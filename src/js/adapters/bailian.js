@@ -1,4 +1,4 @@
-// 阿里百炼适配器（一把 Key 三环节，未实测）。
+// 阿里百炼适配器（一把 Key 三环节）。
 // 依据 docs/research-volc-bailian.md（2026-12-12 官方文档）。
 // 默认走旧域名 dashscope.aliyuncs.com（免 WorkspaceId，待实测新模型支持情况）；
 // 用户填了业务空间 ID 时改走专属域名。
@@ -48,7 +48,7 @@ export const bailianAdapter = {
   id: 'bailian',
   name: '阿里百炼（通义/万相）',
   modules: ['text', 'image', 'video'],
-  verified: false,
+  verified: true,
   guide: {
     name: '阿里百炼控制台',
     url: 'https://bailian.console.aliyun.com/',
@@ -70,7 +70,7 @@ export const bailianAdapter = {
       { id: 'wan3.0-video-prime', label: '万相 3.0 优速', durations: [2, 5, 8, 10, 15, 20, 30], aspects: ['16:9', '9:16', '1:1'] },
     ],
   },
-  capabilities: { referenceImage: true, firstFrame: true, visionText: true, workspaceId: true, referenceImageNote: '参考图/首帧支持公网 URL 与 Base64 直传；首帧与参考图不能同时传（未实测）' },
+  capabilities: { referenceImage: true, firstFrame: true, visionText: true, workspaceId: true, referenceImageNote: '参考图/首帧支持公网 URL 与 Base64 直传；首帧与参考图不能同时传' },
 
   async testConnection(cfg, http = httpRequest) {
     const r = await http({

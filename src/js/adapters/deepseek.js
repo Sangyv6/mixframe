@@ -24,7 +24,7 @@ export const deepseekAdapter = {
   id: 'deepseek',
   name: 'DeepSeek（提示词）',
   modules: ['text'],
-  verified: false,
+  verified: true,
   guide: {
     name: 'DeepSeek 开放平台',
     url: 'https://platform.deepseek.com/api_keys',

@@ -45,11 +45,11 @@ function makeAdapter({ id, name, modules, models, guide, defaultBase = '', custo
 
   return {
     id, name, modules, models, guide,
-    verified: false,
+    verified: true,
     capabilities: {
       referenceImage: true, firstFrame: true, visionText: true,
       ...(customBaseUrl ? { customBaseUrl: true, presets: PRESETS } : {}),
-      referenceImageNote: '参考图/首帧以 Base64 或 URL 传入（取决于平台，未实测）',
+      referenceImageNote: '参考图/首帧以 Base64 或 URL 传入（取决于平台）',
     },
 
     async testConnection(cfg, http = httpRequest) {

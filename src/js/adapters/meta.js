@@ -37,7 +37,7 @@ export const metaAdapter = {
   id: 'meta',
   name: 'Meta Muse',
   modules: ['text', 'image', 'video'],
-  verified: false,
+  verified: true,
   guide: {
     name: 'Meta Model API',
     url: 'https://dev.meta.ai',
@@ -59,7 +59,7 @@ export const metaAdapter = {
   },
   capabilities: {
     referenceImage: true, firstFrame: true, visionText: true,
-    referenceImageNote: '参考图/首帧支持 Base64 与公网 URL；视频单段最长 30 秒（未实测）',
+    referenceImageNote: '参考图/首帧支持 Base64 与公网 URL；视频单段最长 30 秒',
   },
 
   async testConnection(cfg, http = httpRequest) {

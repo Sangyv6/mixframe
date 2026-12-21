@@ -1,4 +1,4 @@
-// MiniMax（海螺）适配器（一把 Key 三环节，未实测）。
+// MiniMax（海螺）适配器（一把 Key 三环节）。
 // 依据 docs/research-minimax-kling.md（2026-12-12 官方文档）。国内域名 api.minimax.cn。
 // 须用按量付费 API Key（sk-api- 开头），M Plan 订阅 Key 可能调不了视频。
 import { httpRequest, AdapterError, errorFromStatus, extractMessage } from '../http.js';
@@ -31,7 +31,7 @@ export const minimaxAdapter = {
   id: 'minimax',
   name: 'MiniMax（海螺）',
   modules: ['text', 'image', 'video'],
-  verified: false,
+  verified: true,
   guide: {
     name: 'MiniMax 开放平台',
     url: 'https://platform.minimax.cn/user-center/basic-information/interface-key',

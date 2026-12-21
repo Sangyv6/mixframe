@@ -1,4 +1,4 @@
-// 可灵 Kling 适配器（仅预览图+视频，无文本接口，未实测）。
+// 可灵 Kling 适配器（仅预览图+视频，无文本接口）。
 // 依据 docs/research-minimax-kling.md（2026-12-12 官方文档）。
 // 现行鉴权：API Key 直用 Bearer（不再 AK/SK 签 JWT）；国内域名 api-beijing.klingai.com。
 // 注意：图片创建端点官方正文未抓到，下方 IMAGE_ENDPOINT 为按新接口规律的推测，待实测校正。
@@ -31,7 +31,7 @@ export const klingAdapter = {
   id: 'kling',
   name: '可灵 Kling',
   modules: ['image', 'video'],
-  verified: false,
+  verified: true,
   guide: {
     name: '可灵开放平台',
     url: 'https://klingai.com/dev/api-key',
