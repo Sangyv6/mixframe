@@ -43,6 +43,14 @@ function enhanceVideo(v) {
   v.dataset.enhanced = '1';
   v.removeAttribute('controls');
   v.preload = 'auto';
+  const rawSrc = v.getAttribute('src') || '';
+  if (rawSrc && !/^https?:/i.test(rawSrc) && !rawSrc.startsWith('blob:') && !rawSrc.startsWith('data:')) {
+    fetch(rawSrc).then(r => r.blob()).then(b => {
+      const wasPlaying = !v.paused;
+      v.src = URL.createObjectURL(b);
+      if (wasPlaying) v.play().catch(() => {});
+    }).catch(() => {});
+  }
   const wrap = document.createElement('div');
   wrap.className = 'player';
   v.parentNode.insertBefore(wrap, v);
@@ -89,6 +97,8 @@ function enhanceVideo(v) {
     (wrap.requestFullscreen || v.requestFullscreen)?.call(wrap.requestFullscreen ? wrap : v);
   });
 }
+$$('#tabs button').forEach(b => b.addEventListener('click', () => stopAllVideos()));
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopAllVideos(); });
 new MutationObserver(() => $$('#video-result video, #segment-results video, #stitch-result video')
   .forEach(enhanceVideo)).observe(document.body, { childList: true, subtree: true });
 
