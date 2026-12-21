@@ -1,15 +1,16 @@
-// 适配器注册表：第一批六家 + 演示模式。
+// 适配器注册表：第一批六家 + DeepSeek（提示词）+ 演示模式。
 // 后面补充（智谱/硅基流动/OpenAI 生图/Claude/Runway/Luma/fal/Replicate）见 README 路线图。
 import { demoAdapter } from './demo.js';
 import { volcengineAdapter } from './volcengine.js';
 import { bailianAdapter } from './bailian.js';
 import { geminiAdapter } from './gemini.js';
+import { deepseekAdapter } from './deepseek.js';
 import { openaiCompatAdapter } from './openai-compat.js';
 import { minimaxAdapter } from './minimax.js';
 import { klingAdapter } from './kling.js';
 
 export const ADAPTERS = Object.fromEntries(
-  [demoAdapter, volcengineAdapter, bailianAdapter, geminiAdapter, openaiCompatAdapter, minimaxAdapter, klingAdapter]
+  [demoAdapter, volcengineAdapter, bailianAdapter, geminiAdapter, deepseekAdapter, openaiCompatAdapter, minimaxAdapter, klingAdapter]
     .map(a => [a.id, a]),
 );
 

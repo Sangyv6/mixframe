@@ -32,7 +32,7 @@ export const minimaxAdapter = {
   verified: false,
   guide: {
     name: 'MiniMax 开放平台',
-    url: 'https://platform.minimax.cn',
+    url: 'https://platform.minimax.cn/user-center/basic-information/interface-key',
     steps: '打开 MiniMax 开放平台 → 创建按量付费 API Key（sk-api- 开头，订阅 Key 可能调不了视频）→ 充值后把 Key 填到这里。',
   },
   models: {

@@ -26,7 +26,8 @@
 | Google Gemini | ✅ | ✅ | ✅ | 一键套装；生图/生视频需付费层，视频不支持 1:1 |
 | MiniMax（海螺） | ✅ | ✅ | ✅ | 一键套装；须按量付费 Key |
 | 可灵 Kling | — | ✅ | ✅ | 无文本接口；须买 API 资源包 |
-| OpenAI 兼容 | ✅ | — | — | 填地址+模型名，覆盖 DeepSeek/Kimi/OpenAI/中转 |
+| DeepSeek | ✅ | — | — | 只写提示词，便宜；API 单独充值，与网页免费聊天分开 |
+| OpenAI 兼容 | ✅ | — | — | 填地址+模型名，覆盖 Kimi/OpenAI/中转 |
 
 路线图（后面补充）：智谱、硅基流动、OpenAI 生图、Claude、Runway、Luma、fal、Replicate；局域网直传；参考图。
 

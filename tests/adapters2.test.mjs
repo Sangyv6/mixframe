@@ -5,6 +5,7 @@ import { volcengineAdapter } from '../src/js/adapters/volcengine.js';
 import { bailianAdapter } from '../src/js/adapters/bailian.js';
 import { minimaxAdapter } from '../src/js/adapters/minimax.js';
 import { klingAdapter } from '../src/js/adapters/kling.js';
+import { deepseekAdapter } from '../src/js/adapters/deepseek.js';
 import { ADAPTERS, adaptersForModule, BUNDLES } from '../src/js/adapters/registry.js';
 
 function mockHttp(responses) {
@@ -22,6 +23,9 @@ function mockHttp(responses) {
 test('注册表：模块覆盖正确，可灵无文本，兼容仅文本', () => {
   assert.ok(!adaptersForModule('text').some(a => a.id === 'kling'));
   assert.ok(adaptersForModule('text').some(a => a.id === 'openai-compat'));
+  assert.ok(adaptersForModule('text').some(a => a.id === 'deepseek'));
+  assert.ok(!adaptersForModule('image').some(a => a.id === 'deepseek'));
+  assert.ok(!adaptersForModule('video').some(a => a.id === 'deepseek'));
   assert.ok(!adaptersForModule('video').some(a => a.id === 'openai-compat'));
   for (const b of BUNDLES) assert.equal(ADAPTERS[b.provider].modules.length, 3);
   for (const a of Object.values(ADAPTERS)) {
@@ -113,4 +117,35 @@ test('费用预估：各家返回正数与说明', () => {
     const v = a.estimateCost({ module: 'video', model: a.models.video[0].id }, { duration: 10 });
     assert.ok(v.amount > 0 && v.note, a.id);
   }
+});
+
+test('DeepSeek：独立适配器请求构造，flash 关思考、pro 开思考', async () => {
+  const http = mockHttp([
+    { status: 200, json: { choices: [{ message: { content: '扩写提示词' } }], usage: { prompt_tokens: 11, completion_tokens: 22 } } },
+    { status: 200, json: { choices: [{ message: { content: 'pro 提示词' } }] } },
+    { status: 200, json: { data: [{ id: 'deepseek-flash' }] } },
+  ]);
+  const cfg = { apiKey: 'sk-test', model: 'deepseek-flash' };
+  const { text, usage } = await deepseekAdapter.generateText(cfg, [{ role: 'user', content: 'hi' }], http);
+  assert.equal(text, '扩写提示词');
+  assert.equal(usage.outputTokens, 22);
+  assert.equal(http.calls[0].url, 'https://api.deepseek.com/chat/completions');
+  assert.equal(http.calls[0].body.thinking.type, 'disabled');
+
+  await deepseekAdapter.generateText({ ...cfg, model: 'deepseek-v4-pro' }, [], http);
+  assert.equal(http.calls[1].body.thinking.type, 'enabled');
+  assert.equal(http.calls[1].body.reasoning_effort, 'high');
+
+  const r = await deepseekAdapter.testConnection(cfg, http);
+  assert.equal(r.ok, true);
+  assert.equal(http.calls[2].url, 'https://api.deepseek.com/models');
+  assert.equal(http.calls[2].method, 'GET');
+});
+
+test('DeepSeek：402 余额中文提示，费用预估为正', async () => {
+  const broke = mockHttp([{ status: 402, json: { error: { message: 'Insufficient Balance' } } }]);
+  await assert.rejects(
+    deepseekAdapter.generateText({ apiKey: 'k', model: 'deepseek-flash' }, [], broke), /余额不足/);
+  const est = deepseekAdapter.estimateCost({ model: 'deepseek-flash' }, { inputChars: 800, outputChars: 1200 });
+  assert.ok(est.amount > 0 && est.note.includes('DeepSeek'));
 });

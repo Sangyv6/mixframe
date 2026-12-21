@@ -1,9 +1,8 @@
 // OpenAI 兼容通用适配器（仅提示词模块）：用户填接口地址 + Key + 模型名。
-// 覆盖 DeepSeek、Kimi、OpenAI 及各类兼容中转服务。
+// 覆盖 Kimi、OpenAI 及各类兼容中转服务（DeepSeek 已有独立适配器）。
 import { httpRequest, AdapterError, errorFromStatus } from '../http.js';
 
 export const PRESETS = [
-  { id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash' },
   { id: 'kimi', label: 'Kimi（月之暗面）', baseUrl: 'https://api.moonshot.cn/v1', model: 'kimi-k3' },
   { id: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-5-mini' },
   { id: 'custom', label: '自定义地址', baseUrl: '', model: '' },
@@ -21,18 +20,16 @@ function headers(cfg) {
 
 export const openaiCompatAdapter = {
   id: 'openai-compat',
-  name: 'OpenAI 兼容（DeepSeek/Kimi/OpenAI 等）',
+  name: 'OpenAI 兼容（Kimi/OpenAI/中转等）',
   modules: ['text'],
   verified: false,
   guide: {
     name: '各平台官网',
-    url: 'https://platform.deepseek.com/api_keys',
+    url: 'https://platform.moonshot.cn/console/api-keys',
     steps: '到所选平台官网注册 → 创建 API Key → 把接口地址、Key、模型名填到这里。软件只收 Key，不收账号密码。',
   },
   models: {
     text: [
-      { id: 'deepseek-flash', label: 'deepseek-flash（DeepSeek）' },
-      { id: 'deepseek-v4-pro', label: 'deepseek-v4-pro（DeepSeek）' },
       { id: 'kimi-k3', label: 'kimi-k3（Kimi）' },
     ],
   },

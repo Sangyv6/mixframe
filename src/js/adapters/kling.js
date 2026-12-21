@@ -33,7 +33,7 @@ export const klingAdapter = {
   verified: false,
   guide: {
     name: '可灵开放平台',
-    url: 'https://klingai.com/dev',
+    url: 'https://klingai.com/dev/api-key',
     steps: '打开可灵开放平台 → 购买 API 资源包（与网页会员不是一回事）→ 在控制台「API 密钥」新建 Key（只显示一次）→ 填到这里。可灵没有写提示词功能，提示词模块请配其他平台。',
   },
   models: {
