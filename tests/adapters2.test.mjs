@@ -200,3 +200,17 @@ test('参考图：预览图生成带参考图（火山/MiniMax编辑接口）', 
   assert.match(http.calls[0].url, /images\/edits$/);
   assert.equal(http.calls[0].body.images[0].image_url, 'data:image/jpeg;base64,AAAA');
 });
+
+test('Gemini 测试连接只验 Key，模型繁忙翻中文', async () => {
+  const { geminiAdapter } = await import('../src/js/adapters/gemini.js');
+  let http = mockHttp([{ status: 200, json: { models: [] } }]);
+  const ok = await geminiAdapter.testConnection({ apiKey: 'k', model: 'gemini-3.8-flash' }, http);
+  assert.match(ok.message, /Key 可用/);
+  assert.equal(http.calls[0].method, 'GET');
+  assert.match(http.calls[0].url, /v1beta\/models$/);
+
+  http = mockHttp([{ status: 503, json: { error: { message: 'gemini-3.8-flash is currently experiencing high demand' } } }]);
+  await assert.rejects(
+    geminiAdapter.generateText({ apiKey: 'k', model: 'gemini-3.8-flash' }, [{ role: 'user', content: '你好' }], http),
+    /当前太忙/);
+});

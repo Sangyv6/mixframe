@@ -19,6 +19,12 @@ function check(r) {
   if (r.status === 429 && looksLikeBalance(msg)) {
     throw new AdapterError('balance', 'Gemini 配额或预付费余额已用完，请到 Google AI Studio 查看', r);
   }
+  if (r.status === 503 || /high demand|overloaded|temporarily unavailable/i.test(msg)) {
+    throw new AdapterError('rate_limit', 'Gemini 当前太忙（官方高负载），Key 和连接没问题，稍后再试或换一个模型', r);
+  }
+  if (r.status === 429) {
+    throw new AdapterError('rate_limit', 'Gemini 触发限流或配额上限，稍后再试，或到 Google AI Studio 查看配额', r);
+  }
   if (r.status === 404) {
     throw new AdapterError('bad_request', '模型不存在或已关停，请在设置里换一个模型名（可手动填写最新模型）', r);
   }
@@ -60,12 +66,16 @@ export const geminiAdapter = {
   capabilities: { referenceImage: true, firstFrame: true, visionText: true, referenceImageNote: '参考图/首帧以 Base64 混排输入（视频最多 6 张，未实测）' },
 
   async testConnection(cfg, http = httpRequest) {
+    // 只查模型列表验 Key，不占用生成：模型高负载时也不会误报连接失败。
     const r = await http({
-      method: 'POST', url: ENDPOINT, headers: headers(cfg),
-      body: { model: cfg.model || 'gemini-3.8-flash', input: [{ type: 'text', text: '你好' }] },
+      method: 'GET', url: 'https://generativelanguage.googleapis.com/v1beta/models',
+      headers: headers(cfg),
     });
+    if (r.status === 400 || r.status === 401 || r.status === 403) {
+      throw new AdapterError('auth', 'Gemini API Key 不对或无权限，请到 Google AI Studio 核对', r);
+    }
     check(r);
-    return { ok: true, message: '连接成功' };
+    return { ok: true, message: '连接成功，Key 可用' };
   },
 
   async generateText(cfg, messages, http = httpRequest) {
